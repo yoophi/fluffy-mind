@@ -10,7 +10,7 @@
     "storybook": "storybook dev -p 6008",
     "build-storybook": "storybook build",
     "tauri": "tauri",
-    "tauri:dev": "tauri dev"
+    "tauri:dev": "tauri dev --runner cargo-gc"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
