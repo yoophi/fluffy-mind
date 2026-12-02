@@ -11,6 +11,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+Cargo 명령은 `target/` 증가를 막기 위해 [cargo-gc](https://github.com/leostera/cargo-gc)로 실행합니다(`pnpm dev`와 `pnpm test`에 적용됨). 직접 실행할 때도 `cargo gc build`, `cargo gc test`, `cargo gc clippy`처럼 사용하세요. 설치는 `brew tap leostera/cargo-gc https://github.com/leostera/cargo-gc` 후 `brew install leostera/cargo-gc/cargo-gc`, 또는 `cargo install cargo-gc --locked`입니다.
+
 ## 조작
 
 - 캔버스나 아웃라인에서 노드를 선택합니다. `Child`와 `Sibling`으로 추가하고, 더블클릭이나 `F2`로 이름을 편집합니다.

@@ -7,6 +7,6 @@
     "build": "pnpm --filter @yoophi/mindmap-app build",
     "check-types": "pnpm --filter @yoophi/mindmap-app check-types",
     "storybook": "pnpm --filter @yoophi/mindmap-app storybook",
-    "test": "cargo test --locked --workspace"
+    "test": "cargo gc test --locked --workspace"
   }
 }
