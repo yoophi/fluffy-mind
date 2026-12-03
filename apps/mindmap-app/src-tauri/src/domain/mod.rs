@@ -28,6 +28,8 @@ pub struct Node {
     pub id: String,
     pub parent_id: Option<String>,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<BranchSide>,
 }

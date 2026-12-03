@@ -16,6 +16,7 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
         id: "root".into(),
         parent_id: None,
         title: fallback.to_string(),
+        note: None,
         side: None,
     }];
     let mut headings: Vec<(u8, usize)> = Vec::new();
@@ -60,6 +61,7 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
                     id: format!("n{i}"),
                     parent_id: Some(nodes[parent].id.clone()),
                     title: String::new(),
+                    note: None,
                     side: None,
                 });
                 active = Some(i);

@@ -1,5 +1,5 @@
 import { Button } from "@yoophi/ui/components/button";
-import { Maximize, Minus, Plus } from "lucide-react";
+import { Maximize, Minus, NotebookText, Plus } from "lucide-react";
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
@@ -22,6 +22,7 @@ type Props = {
   selectedId: string;
   editingId: string | null;
   disabled?: boolean;
+  onOpenNote?: (id: string) => void;
   onSelect: (id: string) => void;
   onEdit: (id: string) => void;
   onRename: (id: string, title: string) => void;
@@ -39,7 +40,7 @@ function fit(size: Size, layout: MapLayout): View {
   };
 }
 
-export function MindMapCanvas({ layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
+export function MindMapCanvas({ layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -314,23 +315,28 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
               </form>;
             }
             return (
-              <button
-                key={node.id}
-                type="button"
-                {...appearance}
-                aria-label={node.title}
-                aria-pressed={selectedId === node.id}
-                disabled={disabled}
-                title={node.title}
-                onClick={(event) => {
-                  if (event.detail === 0 || !ignorePointerClick.current) onSelect(node.id);
-                }}
-                onDoubleClick={() => {
-                  if (!ignorePointerClick.current) onEdit(node.id);
-                }}
-              >
-                <span className="mindmap-node-title">{node.title}</span>
-              </button>
+              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic">
+                <button
+                  type="button"
+                  className="mindmap-topic-select"
+                  data-node-id={node.id}
+                  aria-label={node.title}
+                  aria-pressed={selectedId === node.id}
+                  disabled={disabled}
+                  title={node.title}
+                  onClick={(event) => {
+                    if (event.detail === 0 || !ignorePointerClick.current) onSelect(node.id);
+                  }}
+                  onDoubleClick={() => {
+                    if (!ignorePointerClick.current) onEdit(node.id);
+                  }}
+                >
+                  <span className="mindmap-node-title">{node.title}</span>
+                </button>
+                {node.note && <button className="canvas-note-icon" type="button"
+                  aria-label={`노트 보기: ${node.title}`} disabled={disabled}
+                  onClick={() => onOpenNote?.(node.id)}><NotebookText size={14} /></button>}
+              </div>
             );
           })}
           {dragging?.target.kind === "sibling" && (

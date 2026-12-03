@@ -122,6 +122,25 @@ mod tests {
     }
 
     #[test]
+    fn node_notes_survive_yaml_and_editor_transfer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.mindmap.yaml");
+        let mut doc = Document::new(serde_json::from_str::<DocumentData>(JSON).unwrap().into());
+        let note = "## 회의 기록\n\n- [x] 수정 완료\n\n```ts\nconst x = 1;\n```";
+        doc.map.nodes[0].note = Some(note.into());
+        write_document(&path, &doc).unwrap();
+        let loaded = read_document(&path).unwrap();
+        let transfer = serde_json::to_value(DocumentData::from(&loaded.map)).unwrap();
+        assert_eq!(transfer["nodes"][0]["note"], note);
+        let reopened = Document::new(
+            serde_json::from_value::<DocumentData>(transfer)
+                .unwrap()
+                .into(),
+        );
+        assert_eq!(reopened.map, doc.map);
+    }
+
+    #[test]
     fn plain_markdown_preserves_whitespace_and_final_newlines() {
         let dir = tempfile::tempdir().unwrap();
         let md = dir.path().join("source.md");

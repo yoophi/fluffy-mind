@@ -1,16 +1,38 @@
-import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ListTree, NotebookText, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
 import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-resizable-panels";
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect } from "react";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
+import type { NoteMode } from "./note-panel";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { MindMapCanvas, type MindMap } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
 import "./editor-page.css";
+
+const NotePanel = lazy(() => import("./note-panel"));
 
 export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null }) {
   const editor = useEditor(initialMap);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();
+
+  const [notePanel, setNotePanel] = useState<{ id: string; generation: number; mode: NoteMode } | null>(null);
+  const showNote = notePanel?.generation === editor.openGeneration && notePanel.id === editor.selected.id;
+
+  function openNote(id: string, mode: NoteMode) {
+    editor.commitNote();
+    editor.select(id);
+    setNotePanel({ id, mode, generation: editor.openGeneration });
+  }
+
+  function selectOutline(id: string) {
+    if (editor.layout.byId.get(id)?.note) openNote(id, "view");
+    else {
+      editor.commitNote();
+      setNotePanel(null);
+      editor.select(id);
+    }
+  }
 
   function onKeyboard(event: KeyboardEvent) {
     if (!isTauri() && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
@@ -80,9 +102,14 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
               <ul>
                 {editor.layout.nodes.map((node) => (
                   <li key={node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
-                    <Button type="button" variant="ghost" disabled={editor.pending} aria-pressed={node.id === editor.selected.id} data-branch={node.branch} title={node.title} onClick={() => editor.select(node.id)} onDoubleClick={() => editor.edit(node.id)}>
+                    <Button type="button" variant="ghost" disabled={editor.pending} aria-pressed={node.id === editor.selected.id} data-branch={node.branch} title={node.title} onClick={() => selectOutline(node.id)} onDoubleClick={() => editor.edit(node.id)}>
                       <span className="editor-outline-label">{node.title}</span>
                     </Button>
+                    <button className="outline-note-action" type="button" disabled={editor.pending}
+                      aria-label={`${node.note ? "노트 보기" : "노트 추가"}: ${node.title}`}
+                      onClick={() => openNote(node.id, node.note ? "view" : "edit")}>
+                      {node.note ? <NotebookText size={14} /> : <Plus size={14} />}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -94,23 +121,42 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
           title: "Canvas",
           showTitle: false,
           defaultSize: "80%",
-          minSize: "360px",
+          minSize: "420px",
           contentClassName: "flex overflow-hidden p-0",
           content: (
-            <MindMapCanvas
-              key={editor.openGeneration}
-              initialLayout={editor.openedFile?.layout}
-              snapshot={editor.canvasSnapshot}
-              layout={editor.layout}
-              selectedId={editor.selected.id}
-              editingId={editor.editingId}
-              disabled={editor.pending}
-              onSelect={editor.select}
-              onEdit={editor.edit}
-              onRename={editor.rename}
-              onCancelEdit={editor.cancelEdit}
-              onMove={editor.move}
-            />
+            <ResizablePanelGroup orientation="horizontal" className="editor-inner-panels">
+              {showNote && <ResizablePanel id="note" defaultSize="32%" minSize="175px" maxSize="65%">
+                <div className="note-panel-frame" inert={editor.pending || undefined}>
+                  <Suspense fallback={null}><NotePanel node={editor.selected} mode={notePanel.mode}
+                    setMode={mode => openNote(editor.selected.id, mode)}
+                    close={() => { editor.commitNote(); setNotePanel(null); }}
+                    change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense>
+                </div>
+              </ResizablePanel>}
+              {showNote && <ResizableHandle aria-label="노트 너비" />}
+              <ResizablePanel id="map-surface" minSize="200px">
+                <div className="canvas-panel-frame">
+                  <MindMapCanvas
+                    key={editor.openGeneration}
+                    initialLayout={editor.openedFile?.layout}
+                    snapshot={editor.canvasSnapshot}
+                    layout={editor.layout}
+                    selectedId={editor.selected.id}
+                    editingId={editor.editingId}
+                    disabled={editor.pending}
+                    onOpenNote={id => openNote(id, "view")}
+                    onSelect={id => {
+                      if (id !== editor.selected.id) { editor.commitNote(); setNotePanel(null); }
+                      editor.select(id);
+                    }}
+                    onEdit={editor.edit}
+                    onRename={editor.rename}
+                    onCancelEdit={editor.cancelEdit}
+                    onMove={editor.move}
+                  />
+                </div>
+              </ResizablePanel>
+            </ResizablePanelGroup>
           ),
         }}
       />

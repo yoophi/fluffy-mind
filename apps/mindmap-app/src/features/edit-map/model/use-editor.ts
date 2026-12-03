@@ -31,8 +31,28 @@ export function useEditor(initialMap: MindMap | null = null) {
   const snapshot = useRef({ map, path, dirty });
   snapshot.current = { map, path, dirty };
 
-  async function saveCurrent() {
-    const { map, path } = snapshot.current;
+  const noteDraft = useRef<{ id: string; text: string } | null>(null);
+  const noteWrite = useRef(Promise.resolve());
+
+  function commitNote() {
+    const draft = noteDraft.current;
+    noteDraft.current = null;
+    if (!draft) return;
+    const current = snapshot.current;
+    const node = current.map.nodes.find(item => item.id === draft.id);
+    const note = draft.text.trim() ? draft.text : undefined;
+    if (!node || node.note === note) return;
+    const updated = { ...current.map, nodes: current.map.nodes.map(item =>
+      item.id === draft.id ? { ...item, note } : item) };
+    flushSync(() => setMap(updated));
+    if (current.path && /\.ya?ml$/i.test(current.path)) {
+      noteWrite.current = noteWrite.current.then(async () => {
+        await saveCurrent(updated, current.path);
+      }).catch((cause: unknown) => setError(String(cause)));
+    }
+  }
+
+  async function saveCurrent(map = snapshot.current.map, path = snapshot.current.path) {
     await document.fonts.ready;
     // Background windows may not paint during multi-window quit.
     if (document.visibilityState === "visible") {
@@ -47,7 +67,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     const savedPath = await saveDocument(map, path, canvasSnapshot.current, openedFile?.sourceMarkdown ?? null);
     if (savedPath === null) return false;
     setPath(savedPath);
-    setSavedMap(map);
+    flushSync(() => setSavedMap(map));
     return true;
   }
 
@@ -147,11 +167,13 @@ export function useEditor(initialMap: MindMap | null = null) {
     if (busy.current) return;
     const input = document.activeElement;
     if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) flushSync(() => input.blur());
+    commitNote();
     busy.current = true;
     setEditing(null);
     setPending(true);
     setError(null);
     try {
+      await noteWrite.current;
       await action();
     } catch (cause) {
       setError(String(cause));
@@ -186,6 +208,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       id,
       parentId,
       title: node.title,
+      note: node.note,
       side: rootBranch && direction === "left" ? "left" : undefined,
     });
     setMap({ ...map, nodes });
@@ -233,6 +256,8 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    changeNote: (id: string, text: string) => { noteDraft.current = { id, text }; },
+    commitNote,
     openGeneration, openedFile, canvasSnapshot, map, layout, selected, editingId, path, dirty, pending, error,
     select: setSelected,
     edit: (id: string) => { setSelected(id); setEditing(id); },
