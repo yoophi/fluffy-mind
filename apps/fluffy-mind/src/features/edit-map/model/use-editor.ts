@@ -247,7 +247,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     setSelected(id);
   }
 
-  function insert(sibling: boolean) {
+  function insert(sibling: boolean, surface: "canvas" | "outline" = "canvas") {
     if (busy.current || map.nodes.length >= maxNodes) return;
     const parent = sibling ? selected.parentId : selected.id;
     if (parent === null || (!sibling && selected.depth >= maxDepth)) return;
@@ -262,7 +262,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     });
     setMap({ ...map, nodes });
     setSelected(id);
-    setEditing({ id, surface: "canvas" });
+    setEditing({ id, surface });
   }
 
   function remove() {

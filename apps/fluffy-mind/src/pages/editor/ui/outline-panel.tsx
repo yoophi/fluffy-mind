@@ -13,6 +13,7 @@ type Props = {
   select: (id: string) => void;
   editingId: string | null;
   edit: (id: string) => void;
+  insert: () => void;
   rename: (id: string, title: string) => void;
   cancelEdit: () => void;
   openNote: (id: string, mode: "edit" | "view") => void;
@@ -70,7 +71,7 @@ function OutlineNoteAction({ node, disabled, openNote }: Pick<Props, "disabled" 
   </Tooltip.Root>;
 }
 
-export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, rename, cancelEdit, openNote, move }: Props) {
+export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, insert, rename, cancelEdit, openNote, move }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const pointer = useRef<{ id: string; pointerId: number; startX: number; startY: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -81,8 +82,8 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
   // Row whose title is being typed into its key input, which stays mounted so IME composition survives.
   const [typing, setTyping] = useState<string | null>(null);
   // Row keys can run right after a flushSync'd rename, so they read this render's values, not a stale closure's.
-  const live = useRef({ layout, select, edit, move });
-  live.current = { layout, select, edit, move };
+  const live = useRef({ layout, select, insert, move });
+  live.current = { layout, select, insert, move };
 
   function focusRow(id: string) {
     const row = list.current?.querySelector<HTMLElement>(`li[data-row-id="${CSS.escape(id)}"]`);
@@ -94,7 +95,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
     ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey || event.key === "Tab" && !event.altKey);
 
   function runRowKey(key: string, shift: boolean, alt: boolean, id: string) {
-    const { layout, select, edit, move } = live.current;
+    const { layout, select, insert, move } = live.current;
     const index = layout.nodes.findIndex(item => item.id === id);
     const node = layout.nodes[index];
     const arrow = key === "ArrowUp" || key === "ArrowDown";
@@ -108,7 +109,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
       return true;
     }
     if (key === "Enter") {
-      edit(id);
+      insert(); // A new sibling right below; F2 or typing renames.
       return true;
     }
     if (node.parentId === null) return true;

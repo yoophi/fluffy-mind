@@ -48,6 +48,8 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
     }
     if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea:not([data-key-proxy=idle]), [contenteditable]"))) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
+    // Keys pressed in the outline add or rename there instead of on the canvas.
+    const surface = event.target instanceof Element && event.target.closest(".editor-outline") ? "outline" : "canvas";
     if (editor.pending) return;
 
     if (metaKey || ctrlKey) {
@@ -64,10 +66,10 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       }
     } else if (key === "Enter" && (altKey || shiftKey)) {
       event.preventDefault();
-      editor.insert(!altKey);
+      editor.insert(!altKey, surface);
     } else if (key === "F2") {
       event.preventDefault();
-      editor.edit(editor.selected.id);
+      editor.edit(editor.selected.id, surface);
     } else if (key === "Delete" || key === "Backspace") {
       event.preventDefault();
       editor.remove();
@@ -111,7 +113,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           contentClassName: "editor-outline-pane p-0",
           content: (
             <OutlinePanel key={editor.openGeneration} layout={editor.layout} selectedId={editor.selected.id}
-              disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} openNote={openNote}
+              disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} insert={() => editor.insert(true, "outline")} openNote={openNote}
               editingId={editor.editing?.surface === "outline" ? editor.editing.id : null}
               rename={editor.rename} cancelEdit={editor.cancelEdit}
               move={(id, parent, side, before) => editor.move(id, parent, side, before, "outline")} />
