@@ -46,6 +46,28 @@ pub async fn confirm_unsaved_changes(window: WebviewWindow) -> Result<String, St
     .map_err(|error| error.to_string())
 }
 
+/// WKWebView in Tauri has no confirm panel, so `window.confirm()` always returns false there.
+#[tauri::command]
+pub async fn confirm_delete(window: WebviewWindow, descendants: usize) -> Result<bool, String> {
+    use tauri_plugin_dialog::MessageDialogButtons;
+    tauri::async_runtime::spawn_blocking(move || {
+        window
+            .dialog()
+            .message(format!(
+                "Delete this topic and its {descendants} descendants?"
+            ))
+            .title("Delete topic")
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Delete".into(),
+                "Cancel".into(),
+            ))
+            .blocking_show()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedDocument {

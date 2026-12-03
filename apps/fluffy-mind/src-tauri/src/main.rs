@@ -85,6 +85,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             inbound::confirm_unsaved_changes,
+            inbound::confirm_delete,
             inbound::open_mind_map,
             inbound::save_mind_map,
             inbound::export_markdown,

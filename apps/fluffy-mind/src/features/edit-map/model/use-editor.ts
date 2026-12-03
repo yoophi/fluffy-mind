@@ -268,14 +268,21 @@ export function useEditor(initialMap: MindMap | null = null) {
     setEditing({ id, surface });
   }
 
-  function remove() {
+  async function remove() {
     if (busy.current || selected.parentId === null) return;
     const removed = new Set<string>([selected.id]);
     for (const node of layout.nodes) {
       if (node.parentId !== null && removed.has(node.parentId)) removed.add(node.id);
     }
-    if (removed.size > 1 && !window.confirm(`Delete this topic and its ${removed.size - 1} descendants?`)) return;
-    setMap({ ...map, nodes: map.nodes.filter((node) => !removed.has(node.id)) });
+    if (removed.size > 1) {
+      const descendants = removed.size - 1;
+      const ok = isTauri()
+        ? await invoke<boolean>("confirm_delete", { descendants })
+        : window.confirm(`Delete this topic and its ${descendants} descendants?`);
+      if (!ok || busy.current) return;
+    }
+    // Functional update: an MCP edit may have landed while the dialog was open.
+    setMap(current => ({ ...current, nodes: current.nodes.filter((node) => !removed.has(node.id)) }));
     setSelected(selected.parentId);
     setEditing(null);
   }

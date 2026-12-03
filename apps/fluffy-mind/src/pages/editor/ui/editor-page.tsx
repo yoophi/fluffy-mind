@@ -74,7 +74,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       editor.edit(editor.selected.id, surface);
     } else if (key === "Delete" || key === "Backspace") {
       event.preventDefault();
-      editor.remove();
+      void editor.remove();
     }
   }
 
@@ -95,7 +95,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="Add sibling (Shift+Enter)"><ArrowDownRight size={16} /> Sibling</Button>
           <span className="editor-action-divider" />
           <Button type="button" variant="ghost" size="icon" disabled={editor.pending} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></Button>
-          <Button type="button" variant="ghost" size="icon" className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={editor.remove} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></Button>
+          <Button type="button" variant="ghost" size="icon" className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></Button>
         </div>
       </div>
       {editor.error && (
