@@ -1,6 +1,5 @@
 import { lazy, Suspense } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import NotePreview from "./note-preview";
 import { X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
 import type { MapNode } from "../../../entities/mind-map/model/document";
@@ -33,9 +32,7 @@ export default function NotePanel({ node, mode, setMode, close, change, commit }
     <div id="note-body" role="tabpanel" aria-labelledby={"note-tab-" + mode}>
       {mode === "edit"
         ? <Suspense fallback={null}><MarkdownEditor key={node.id} initial={node.note ?? ""} onChange={change} onCommit={commit} /></Suspense>
-        : <article className="note-preview"><ReactMarkdown remarkPlugins={[remarkGfm]}
-            components={{ a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}
-          >{node.note ?? ""}</ReactMarkdown></article>}
+        : <NotePreview note={node.note ?? ""} />}
     </div>
   </aside>;
 }

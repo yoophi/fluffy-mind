@@ -5,14 +5,14 @@ import { isTauri } from "@tauri-apps/api/core";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
 import type { NoteMode } from "./note-panel";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { MindMapCanvas, type MindMap } from "../../../entities/mind-map";
+import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel } from "./outline-panel";
 import "./editor-page.css";
 
 const NotePanel = lazy(() => import("./note-panel"));
 
-export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null }) {
+export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();
@@ -21,6 +21,10 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
   const showNote = notePanel?.generation === editor.openGeneration && notePanel.id === editor.selected.id;
 
   function openNote(id: string, mode: NoteMode) {
+    if (showNote && notePanel.id === id && notePanel.mode === "edit" && mode === "edit") {
+      document.querySelector<HTMLElement>('.note-editor [contenteditable="true"]')?.focus();
+      return;
+    }
     editor.commitNote();
     editor.select(id);
     setNotePanel({ id, mode, generation: editor.openGeneration });
@@ -46,6 +50,12 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
     if (editor.pending) return;
 
     if (metaKey || ctrlKey) {
+      if (key === "Enter" && !shiftKey && !altKey) {
+        event.preventDefault();
+        const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row-id]") : null;
+        openNote(row?.dataset.rowId ?? editor.selected.id, "edit");
+        return;
+      }
       if (isTauri()) return;
       switch (key.toLowerCase()) {
         case "o": event.preventDefault(); editor.open(); break;
@@ -100,7 +110,9 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
           contentClassName: "editor-outline-pane p-0",
           content: (
             <OutlinePanel key={editor.openGeneration} layout={editor.layout} selectedId={editor.selected.id}
-              disabled={editor.pending} select={selectOutline} edit={editor.edit} openNote={openNote}
+              disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} openNote={openNote}
+              editingId={editor.editing?.surface === "outline" ? editor.editing.id : null}
+              rename={editor.rename} cancelEdit={editor.cancelEdit}
               move={(id, parent, side, before) => editor.move(id, parent, side, before, "outline")} />
           ),
         }}
@@ -126,11 +138,12 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
                 <div className="canvas-panel-frame">
                   <MindMapCanvas
                     key={editor.openGeneration}
+                    initialView={editor.openGeneration === 0 ? initialView : undefined}
                     initialLayout={editor.openedFile?.layout}
                     snapshot={editor.canvasSnapshot}
                     layout={editor.layout}
                     selectedId={editor.selected.id}
-                    editingId={editor.editingId}
+                    editingId={editor.editing?.surface === "canvas" ? editor.editing.id : null}
                     disabled={editor.pending}
                     onOpenNote={id => openNote(id, "view")}
                     onSelect={id => {

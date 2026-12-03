@@ -1,15 +1,20 @@
 import { NotebookText, Plus } from "lucide-react";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { canMoveTo, type MapLayout } from "../../../entities/mind-map/model/layout";
-import type { BranchSide } from "../../../entities/mind-map/model/document";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
+import { canMoveTo, type MapLayout, type PlacedNode } from "../../../entities/mind-map/model/layout";
+import type { BranchSide, MapNode } from "../../../entities/mind-map/model/document";
 
 type Props = {
   layout: MapLayout;
   selectedId: string;
   disabled: boolean;
   select: (id: string) => void;
+  editingId: string | null;
   edit: (id: string) => void;
+  rename: (id: string, title: string) => void;
+  cancelEdit: () => void;
   openNote: (id: string, mode: "edit" | "view") => void;
   move: (id: string, parentId: string, side: BranchSide, beforeId: string | null) => void;
 };
@@ -46,12 +51,66 @@ function dropAt(list: HTMLElement, layout: MapLayout, id: string, x: number, y: 
   return { marker: { rowId: markerId, placement } as Marker, parentId: parent.id, side, beforeId };
 }
 
-export function OutlinePanel({ layout, selectedId, disabled, select, edit, openNote, move }: Props) {
+const NotePreview = lazy(() => import("./note-preview"));
+
+function OutlineNoteAction({ node, disabled, openNote }: Pick<Props, "disabled" | "openNote"> & { node: MapNode }) {
+  const button = <button className="outline-note-action" type="button" disabled={disabled} data-has-note={Boolean(node.note)}
+    aria-label={`${node.note ? "노트 보기" : "노트 추가"}: ${node.title}`}
+    onClick={() => openNote(node.id, node.note ? "view" : "edit")}>
+    {node.note ? <NotebookText size={14} /> : <Plus size={14} />}
+  </button>;
+  if (!node.note) return button;
+  return <Tooltip.Root>
+    <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
+    <Tooltip.Portal>
+      <Tooltip.Content className="outline-note-tooltip" side="right" sideOffset={6} collisionPadding={8} hideWhenDetached>
+        <Suspense fallback={null}><NotePreview note={node.note} interactive={false} /></Suspense>
+      </Tooltip.Content>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
+}
+
+export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, rename, cancelEdit, openNote, move }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const pointer = useRef<{ id: string; pointerId: number; startX: number; startY: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [marker, setMarker] = useState<Marker>();
+
+  const finishingEdit = useRef(false);
+
+  function focusRow(id: string) {
+    list.current?.querySelector<HTMLButtonElement>(`li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
+  }
+
+  function handleRowKey(event: ReactKeyboardEvent<HTMLButtonElement>, node: PlacedNode, index: number) {
+    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.shiftKey && event.key !== "Tab") return;
+    if (!["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const above = layout.nodes[index - 1];
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const next = event.key === "ArrowUp" ? above : layout.nodes[index + 1];
+      if (next) {
+        select(next.id);
+        focusRow(next.id);
+      }
+    } else if (event.key === "Enter") {
+      edit(node.id);
+    } else if (node.parentId !== null) {
+      if (event.shiftKey) {
+        const parent = layout.byId.get(node.parentId)!;
+        if (parent.parentId === null) return;
+        const nextSibling = layout.nodes.slice(index + 1).find(item => item.parentId === parent.parentId);
+        flushSync(() => move(node.id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
+      } else {
+        if (!above || above.id === node.parentId) return;
+        flushSync(() => move(node.id, above.id, above.direction, null));
+      }
+      focusRow(node.id);
+    }
+  }
 
   function cancel() {
     pointer.current = null;
@@ -90,7 +149,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, openN
     setMarker(dropAt(event.currentTarget, layout, p.id, p.x, p.y)?.marker);
   }
 
-  return <aside className="editor-outline" aria-label="Document outline">
+  return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="Document outline">
     <ul ref={list} onPointerMove={track} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onPointerUp={event => {
         const p = pointer.current;
@@ -99,10 +158,25 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, openN
         cancel();
         if (drop && drop.parentId) move(p.id, drop.parentId, drop.side!, drop.beforeId ?? null);
       }}>
-      {layout.nodes.map(node => <li key={node.id} data-row-id={node.id}
+      {layout.nodes.map((node, index) => <li key={node.id} data-row-id={node.id}
         data-drop={marker?.rowId === node.id ? marker.placement : undefined}
         data-dragging={dragId === node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
-        <Button type="button" variant="ghost" disabled={disabled} aria-pressed={node.id === selectedId}
+        {editingId === node.id ? <textarea autoFocus className="outline-title-input"
+          aria-label="아웃라인 제목" defaultValue={node.title}
+          onFocus={event => { finishingEdit.current = false; event.currentTarget.select(); }}
+          onBlur={event => { if (!finishingEdit.current) rename(node.id, event.currentTarget.value); }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            finishingEdit.current = true;
+            const value = event.currentTarget.value;
+            flushSync(() => { if (event.key === "Escape") cancelEdit(); else rename(node.id, value); });
+            focusRow(node.id);
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
+          }} /> : <Button type="button" variant="ghost" disabled={disabled}
+          onKeyDown={event => handleRowKey(event, node, index)} aria-pressed={node.id === selectedId}
           title={node.title} onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
             suppressClick.current = false;
@@ -114,13 +188,9 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, openN
           onClick={event => { if (!event.detail || !suppressClick.current) select(node.id); }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
           <span className="editor-outline-label">{node.title}</span>
-        </Button>
-        <button className="outline-note-action" type="button" disabled={disabled} data-has-note={Boolean(node.note)}
-          aria-label={`${node.note ? "노트 보기" : "노트 추가"}: ${node.title}`}
-          onClick={() => openNote(node.id, node.note ? "view" : "edit")}>
-          {node.note ? <NotebookText size={14} /> : <Plus size={14} />}
-        </button>
+        </Button>}
+        <OutlineNoteAction node={node} disabled={disabled} openNote={openNote} />
       </li>)}
     </ul>
-  </aside>;
+  </aside></Tooltip.Provider>;
 }

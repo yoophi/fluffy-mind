@@ -1,7 +1,7 @@
 {
   "name": "@yoophi/fluffy-mind",
   "private": true,
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/view": "^6.44.2",
+    "@radix-ui/react-tooltip": "1.4.1",
     "@tauri-apps/api": "^2",
     "@yoophi/ui": "workspace:*",
     "codemirror": "^6.0.2",

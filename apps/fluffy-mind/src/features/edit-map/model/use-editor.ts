@@ -23,7 +23,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   });
   const [savedMap, setSavedMap] = useState<MindMap | null>(initialMap ? null : map);
   const [selectedId, setSelected] = useState(map.rootId);
-  const [editingId, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; surface: "canvas" | "outline" } | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -122,7 +122,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     let error = null;
     try {
       if (Date.now() >= expires) throw new Error("Request expired.");
-      if (busy.current || editingId || noteDraft.current) throw new Error("Editor is busy. Finish the current edit and retry.");
+      if (busy.current || editing || noteDraft.current) throw new Error("Editor is busy. Finish the current edit and retry.");
       if (update) {
         if (revision !== update.revision) throw new Error("Document changed. Read the window again.");
         flushSync(() => {
@@ -262,7 +262,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       }],
     });
     setSelected(id);
-    setEditing(id);
+    setEditing({ id, surface: "canvas" });
   }
 
   function remove() {
@@ -290,9 +290,9 @@ export function useEditor(initialMap: MindMap | null = null) {
   return {
     changeNote: (id: string, text: string) => { noteDraft.current = { id, text }; },
     commitNote,
-    openGeneration, openedFile, canvasSnapshot, map, layout, selected, editingId, path, dirty, pending, error,
+    openGeneration, openedFile, canvasSnapshot, map, layout, selected, editing, path, dirty, pending, error,
     select: setSelected,
-    edit: (id: string) => { setSelected(id); setEditing(id); },
+    edit: (id: string, surface: "canvas" | "outline" = "canvas") => { setSelected(id); setEditing({ id, surface }); },
     cancelEdit: () => setEditing(null),
     clearError: () => setError(null),
     rename,

@@ -30,21 +30,44 @@ const DEFAULT_ADDR: &str = if cfg!(dev) {
     "127.0.0.1:7441"
 };
 
+#[derive(Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum CanvasView {
+    #[default]
+    MindMap,
+    NodeGraph,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CreateMap {
+    #[serde(flatten)]
+    document: DocumentData,
+    /// Initial canvas view for the new window. Defaults to mind_map.
+    #[serde(default)]
+    view: CanvasView,
+}
+
+#[derive(Serialize)]
+pub struct InitialMap {
+    document: DocumentData,
+    view: CanvasView,
+}
+
 #[derive(Default)]
 pub struct InitialMaps {
     next_id: AtomicU64,
     replies: Mutex<HashMap<(String, u64), oneshot::Sender<Result<Value, String>>>>,
-    documents: Mutex<HashMap<String, DocumentData>>,
+    documents: Mutex<HashMap<String, InitialMap>>,
 }
 
 impl InitialMaps {
-    pub fn take(&self, window: &str) -> Option<DocumentData> {
+    pub fn take(&self, window: &str) -> Option<InitialMap> {
         self.documents.lock().unwrap().remove(window)
     }
 }
 
 #[tauri::command]
-pub fn take_initial_mind_map(window: WebviewWindow) -> Option<DocumentData> {
+pub fn take_initial_mind_map(window: WebviewWindow) -> Option<InitialMap> {
     window.state::<InitialMaps>().take(window.label())
 }
 
@@ -284,18 +307,18 @@ impl FluffyMindServer {
     }
 
     #[tool(
-        description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
+        description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Choose the initial canvas with view (mind_map or node_graph). Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
     )]
     async fn create_mind_map(
         &self,
-        Parameters(data): Parameters<DocumentData>,
+        Parameters(args): Parameters<CreateMap>,
     ) -> Result<Json<CreatedMap>, CallToolResult> {
-        let map = MindMap::from(data);
+        let map = MindMap::from(args.document);
         map.validate()
             .map_err(|error| CallToolResult::error(vec![ContentBlock::text(error)]))?;
 
         let app = self.app.clone();
-        tauri::async_runtime::spawn_blocking(move || open_map_window(&app, &map))
+        tauri::async_runtime::spawn_blocking(move || open_map_window(&app, &map, args.view))
             .await
             .map_err(|error| CallToolResult::error(vec![ContentBlock::text(error.to_string())]))?
             .map(Json)
@@ -303,18 +326,20 @@ impl FluffyMindServer {
     }
 }
 
-fn open_map_window(app: &AppHandle, map: &MindMap) -> tauri::Result<CreatedMap> {
+fn open_map_window(app: &AppHandle, map: &MindMap, view: CanvasView) -> tauri::Result<CreatedMap> {
     let initial = app.state::<InitialMaps>();
     let id = initial.next_id.fetch_add(1, Ordering::Relaxed);
     let window_id = format!("mind-map-{id}");
     let mut config = app.config().app.windows[0].clone();
     config.label = window_id.clone();
 
-    initial
-        .documents
-        .lock()
-        .unwrap()
-        .insert(window_id.clone(), DocumentData::from(map));
+    initial.documents.lock().unwrap().insert(
+        window_id.clone(),
+        InitialMap {
+            document: DocumentData::from(map),
+            view,
+        },
+    );
     if let Err(error) =
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.build())
     {

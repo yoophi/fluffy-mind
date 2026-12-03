@@ -57,6 +57,7 @@
 .editor-outline li > button:first-child { justify-content: flex-start; width: 100%; padding-inline: 8px; }
 .editor-outline button[aria-pressed="true"] { color: var(--foreground); background: var(--selection); font-weight: 650; }
 .editor-outline button { height: auto; min-height: 32px; white-space: normal; }
+.outline-title-input { width: 100%; min-height: 32px; padding: 4px 30px 4px 8px; border: 1px solid var(--ring); border-radius: 5px; background: var(--card); font: inherit; }
 .editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .editor-outline li { position: relative; }
@@ -105,3 +106,20 @@
 }
 .editor-outline li[data-drop="before"]::after { top: -2px; }
 .editor-outline li[data-drop="after"]::after { bottom: -2px; }
+
+.outline-note-tooltip {
+  z-index: 20;
+  width: max-content;
+  max-width: min(24rem, var(--radix-tooltip-content-available-width));
+  max-height: min(18rem, var(--radix-tooltip-content-available-height));
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 6px 20px #24342b26;
+  font-family: var(--app-font);
+}
+.outline-note-tooltip .note-preview { padding: 8px 12px; }
+.outline-note-tooltip .note-preview > :first-child { margin-top: 0; }
+.outline-note-tooltip .note-preview > :last-child { margin-bottom: 0; }

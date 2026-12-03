@@ -17,6 +17,8 @@ type DropTarget =
   | { kind: "parent" | "invalid"; id: string; side: BranchSide }
   | { kind: "sibling"; parentId: string; side: BranchSide; beforeId: string | null; x: number; y: number; width: number };
 
+export type CanvasView = "mind_map" | "node_graph";
+
 type Props = {
   layout: MapLayout;
   initialLayout?: SavedLayout | null;
@@ -42,8 +44,8 @@ function fit(size: Size, layout: MapLayout): View {
   };
 }
 
-export function MindMapCanvas(props: Props) {
-  const [tree, setTree] = useState(false);
+export function MindMapCanvas({ initialView, ...props }: Props & { initialView?: CanvasView }) {
+  const [tree, setTree] = useState(initialView === "node_graph");
   return (
     <section className="mindmap-canvas" aria-label={tree ? "그래프 캔버스" : "Mind map canvas"}>
       <div className="mindmap-layer" inert={tree} style={{ visibility: tree ? "hidden" : "visible" }}>

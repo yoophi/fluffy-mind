@@ -1,15 +1,22 @@
 ---
 name: fluffy-mind
-description: Create or update editable maps in fluffy-mind when the user asks to display a mind map, edit topics or Markdown notes, style nodes, or rearrange branches.
+description: Create or update editable maps in fluffy-mind when the user asks to display a mind map or node graph, edit topics or Markdown notes, style nodes, or rearrange branches.
 ---
 
 # fluffy-mind
 
-When asked to show a mind map in the app, connect to its local HTTP MCP server and call `get_instructions` for the running version's guide.
+When asked to show a mind map or node graph in the app, connect to its local HTTP MCP server and call `get_instructions` for the running version's guide.
 
 1. Put the main topic in the root. Group related ideas into branches and use short titles in the user's language.
 2. Call `create_mind_map` once with `version: 1`, a `rootId`, and an ordered `nodes` array. Give every node a unique ID and a title. Set the root's `parentId` to null and every other node's `parentId` to its parent's ID. Use `side` only on direct children of the root.
-3. Check the result for `windowId` and `nodeCount`. Each successful call opens a new unsaved document. The user can edit it and save with ⌘S or Ctrl+S.
+3. For a node graph, pass `"view": "node_graph"` alongside `rootId`. For a mind map, pass `"view": "mind_map"` or omit `view` (the default). The canvas buttons can switch views after opening.
+4. Check the result for `windowId` and `nodeCount`. Each successful call opens a new unsaved document. The user can edit it and save with ⌘S or Ctrl+S.
+
+Example arguments for opening a node graph:
+
+```json
+{"version":1,"view":"node_graph","rootId":"root","nodes":[{"id":"root","parentId":null,"title":"Launch"},{"id":"plan","parentId":"root","title":"Plan"}]}
+```
 
 ## Edit an existing window
 
