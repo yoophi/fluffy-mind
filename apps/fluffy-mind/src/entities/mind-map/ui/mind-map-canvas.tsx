@@ -125,6 +125,35 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
     setTyping(null);
     setDraft(null);
   }
+  // Topic keys can run right after a flushSync'd rename, so they read this render's values, not a stale closure's.
+  const live = useRef({ layout, onInsert, onSelect });
+  live.current = { layout, onInsert, onSelect };
+  const isTopicKey = (key: string) => key === "Enter" || key === "Tab" || key.startsWith("Arrow");
+  function runTopicKey(key: string, id: string) {
+    const { layout, onInsert, onSelect } = live.current;
+    const node = layout.byId.get(id);
+    if (!node) return;
+    if (key === "Enter" || key === "Tab") return onInsert?.(key === "Enter");
+    const byY = (items: PlacedNode[]) => items.sort((a, b) => a.y - b.y);
+    let next: PlacedNode | undefined;
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      const siblings = byY(layout.nodes.filter(item => item.parentId === node.parentId && item.direction === node.direction));
+      next = siblings[siblings.indexOf(node) + (key === "ArrowUp" ? -1 : 1)];
+    } else {
+      // Arrows follow the screen: outward opens the first child, inward goes to the parent.
+      const side: BranchSide = key === "ArrowRight" ? "right" : "left";
+      next = node.parentId === null || node.direction === side
+        ? byY(layout.nodes.filter(item => item.parentId === node.id && item.direction === side))[0]
+        : layout.byId.get(node.parentId);
+    }
+    if (!next) return;
+    const nextId = next.id;
+    flushSync(() => onSelect(nextId, "mind_map"));
+    focusTopic(nextId);
+  }
+  // While typing a title, Up/Down/Tab save it and then act; Left/Right keep moving the caret.
+  const commitsTitle = (event: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean }) =>
+    !tree && ["ArrowUp", "ArrowDown", "Tab"].includes(event.key) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
   const [size, setSize] = useState<Size>({ width: 800, height: 560 });
@@ -385,11 +414,14 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                   onBlur={event => onRename(node.id, event.currentTarget.value)}
                   onKeyDown={event => {
                     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                    if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                    const commit = commitsTitle(event);
+                    if (!commit && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
                     event.preventDefault();
+                    event.stopPropagation();
                     const form = event.currentTarget.form;
                     flushSync(() => { if (event.key === "Escape") onCancelEdit(); else form?.requestSubmit(); });
                     focusTopic(node.id);
+                    if (commit) runTopicKey(event.key, node.id);
                   }}
                 />
               </form>;
@@ -428,36 +460,21 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                     const native = event.nativeEvent;
                     if (native.isComposing || native.keyCode === 229) return;
                     if (typing === node.id) {
-                      if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                      const commit = commitsTitle(event);
+                      if (!commit && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
                       event.preventDefault();
-                      return finishTyping(event.currentTarget, node.id, event.key === "Enter");
+                      event.stopPropagation();
+                      const input = event.currentTarget;
+                      flushSync(() => finishTyping(input, node.id, event.key !== "Escape"));
+                      if (commit) runTopicKey(event.key, node.id);
+                      return;
                     }
                     // Idle: printable keys fall through as text and start typing; the rest navigate or create.
                     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                    if (event.key === "Enter" || event.key === "Tab") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      return onInsert?.(event.key === "Enter");
-                    }
-                    if (!event.key.startsWith("Arrow")) return;
+                    if (!isTopicKey(event.key)) return;
                     event.preventDefault();
                     event.stopPropagation();
-                    const byY = (items: PlacedNode[]) => items.sort((a, b) => a.y - b.y);
-                    let next: PlacedNode | undefined;
-                    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                      const siblings = byY(layout.nodes.filter(item => item.parentId === node.parentId && item.direction === node.direction));
-                      next = siblings[siblings.indexOf(node) + (event.key === "ArrowUp" ? -1 : 1)];
-                    } else {
-                      // Arrows follow the screen: outward opens the first child, inward goes to the parent.
-                      const side: BranchSide = event.key === "ArrowRight" ? "right" : "left";
-                      next = node.parentId === null || node.direction === side
-                        ? byY(layout.nodes.filter(item => item.parentId === node.id && item.direction === side))[0]
-                        : layout.byId.get(node.parentId);
-                    }
-                    if (!next) return;
-                    const id = next.id;
-                    flushSync(() => onSelect(id, "mind_map"));
-                    focusTopic(id);
+                    runTopicKey(event.key, node.id);
                   }} />}
                 {node.note && <button className="canvas-note-icon" type="button"
                   aria-label={`노트 보기: ${node.title}`} disabled={disabled}
