@@ -54,11 +54,19 @@ struct CreatedMap {
     node_count: usize,
 }
 
-#[tool_handler(name = "fluffy-mind")]
+#[tool_handler(
+    name = "fluffy-mind",
+    instructions = "Call get_instructions for the editor guide. Use create_mind_map to display a new editable document in fluffy-mind."
+)]
 impl rmcp::ServerHandler for FluffyMindServer {}
 
 #[tool_router]
 impl FluffyMindServer {
+    #[tool(description = "Read the agent guide bundled with this version of fluffy-mind.")]
+    async fn get_instructions(&self) -> String {
+        include_str!("../../../../../plugins/fluffy-mind/skills/fluffy-mind/SKILL.md").to_owned()
+    }
+
     #[tool(
         description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
     )]

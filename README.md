@@ -26,7 +26,21 @@ Cargo 명령은 `target/` 증가를 막기 위해 [cargo-gc](https://github.com/
 
 fluffy-mind가 실행 중일 때 MCP 클라이언트에서 Streamable HTTP로 연결할 수 있습니다. 개발 앱(`pnpm dev`)은 `http://127.0.0.1:7442/mcp`, 배포 앱은 `http://127.0.0.1:7441/mcp`를 사용합니다. 다른 포트를 쓰려면 앱을 실행할 때 `FLUFFY_MIND_MCP_ADDR=127.0.0.1:7450`처럼 루프백 주소를 지정하세요.
 
-Codex 설정 예시입니다.
+MCP 연결 시 서버가 `get_instructions`로 사용법을 안내합니다. 이 도구, 설치 앱, Codex·Claude 플러그인은 같은 `SKILL.md`를 사용합니다. 저장소의 `.mcp.json`은 개발 앱에, 플러그인은 배포 앱에 연결됩니다.
+
+이 저장소를 마켓플레이스로 등록하면 스킬과 MCP를 함께 설치할 수 있습니다. 저장소 루트에서 사용하는 에이전트에 맞는 명령을 실행합니다.
+
+```sh
+codex plugin marketplace add .
+codex plugin add fluffy-mind@fluffy-mind
+```
+
+```sh
+claude plugin marketplace add .
+claude plugin install fluffy-mind@fluffy-mind --scope user
+```
+
+플러그인 없이 개발 앱에 직접 연결하는 Codex 설정입니다.
 
 ```toml
 [mcp_servers.fluffy-mind]

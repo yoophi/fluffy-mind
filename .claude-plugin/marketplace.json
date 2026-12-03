@@ -1,0 +1,12 @@
+{
+  "name": "fluffy-mind",
+  "owner": { "name": "yoophi" },
+  "description": "fluffy-mind: create editable mind maps",
+  "plugins": [
+    {
+      "name": "fluffy-mind",
+      "source": "./plugins/fluffy-mind",
+      "description": "Connect your agent to fluffy-mind"
+    }
+  ]
+}

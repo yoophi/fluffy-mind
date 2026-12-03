@@ -1,0 +1,10 @@
+{
+  "name": "fluffy-mind",
+  "version": "0.1.0",
+  "description": "Create editable mind maps in the fluffy-mind desktop app.",
+  "author": {
+    "name": "yoophi"
+  },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}

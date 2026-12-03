@@ -17,5 +17,7 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png"] }
+  "bundle": { "active": true, "targets": "all", "resources": {
+    "../../../plugins/fluffy-mind/skills/fluffy-mind/SKILL.md": "skills/fluffy-mind/SKILL.md"
+  }, "icon": ["icons/icon.png"] }
 }
