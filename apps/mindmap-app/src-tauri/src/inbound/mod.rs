@@ -1,9 +1,8 @@
 pub mod mcp;
 
 use crate::{
-    application::{open_document, save_document},
-    domain::MindMap,
-    infrastructure::{DocumentData, JsonFileStore},
+    application::{CanvasLayout, Document, MarkdownSource},
+    infrastructure::{extension, read_document, write_document, write_text, DocumentData},
 };
 use serde::Serialize;
 use std::path::Path;
@@ -48,7 +47,10 @@ pub async fn confirm_unsaved_changes(window: WebviewWindow) -> Result<String, St
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenedDocument {
+    layout: Option<CanvasLayout>,
+    source_markdown: Option<MarkdownSource>,
     document: DocumentData,
     path: String,
 }
@@ -61,15 +63,20 @@ pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocumen
             .file()
             .set_parent(&window)
             .set_title("Open mind map")
-            .add_filter("fluffy-mind document", &["json"])
+            .add_filter(
+                "fluffy-mind document",
+                &["yaml", "yml", "json", "md", "markdown"],
+            )
             .blocking_pick_file()
         else {
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
-        let document = open_document(&JsonFileStore::new(path.clone()))?;
+        let document = read_document(&path)?;
         Ok(Some(OpenedDocument {
-            document: DocumentData::from(&document),
+            document: DocumentData::from(&document.map),
+            layout: document.layout,
+            source_markdown: document.source_markdown,
             path: path.to_string_lossy().into_owned(),
         }))
     })
@@ -82,27 +89,84 @@ pub async fn save_mind_map(
     window: WebviewWindow,
     document: DocumentData,
     previous_path: Option<String>,
+    layout: Option<CanvasLayout>,
+    source_markdown: Option<MarkdownSource>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let document = MindMap::from(document);
-        if let Some(path) = previous_path {
-            save_document(&JsonFileStore::new(Path::new(&path).to_owned()), &document)?;
-            return Ok(Some(path));
+        let mut file = Document::new(document.into());
+        file.layout = layout;
+        file.source_markdown = source_markdown;
+        let previous = previous_path.as_deref().map(Path::new);
+        if let Some(path) = previous.filter(|p| matches!(extension(p).as_str(), "yaml" | "yml")) {
+            write_document(path, &file)?;
+            return Ok(previous_path);
         }
-        let dialog = window
+        let stem = previous
+            .and_then(Path::file_stem)
+            .and_then(|s| s.to_str())
+            .unwrap_or("Untitled");
+        let name = format!("{}.mindmap.yaml", stem.trim_end_matches(".mindmap"));
+        let mut dialog = window
             .dialog()
             .file()
             .set_parent(&window)
             .set_title("Save mind map")
-            .add_filter("fluffy-mind document", &["json"])
-            .set_file_name("Untitled.mindmap.json");
+            .add_filter("fluffy-mind YAML", &["yaml", "yml"])
+            .set_file_name(name);
+        if let Some(dir) = previous.and_then(Path::parent) {
+            dialog = dialog.set_directory(dir);
+        }
         let Some(selected) = dialog.blocking_save_file() else {
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
-        save_document(&JsonFileStore::new(path.clone()), &document)?;
+        write_document(&path, &file)?;
         Ok(Some(path.to_string_lossy().into_owned()))
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_markdown(
+    window: WebviewWindow,
+    filename: String,
+    text: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = Path::new(&filename)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Mind map.md");
+        let Some(selected) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Export Markdown")
+            .add_filter("Markdown", &["md", "markdown"])
+            .set_file_name(name)
+            .blocking_save_file()
+        else {
+            return Ok(());
+        };
+        let path = selected.into_path().map_err(|e| e.to_string())?;
+        if !matches!(extension(&path).as_str(), "md" | "markdown") {
+            return Err("Choose a Markdown filename.".into());
+        }
+        write_text(&path, &text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn set_original_export_available(
+    window: WebviewWindow,
+    item: tauri::State<'_, tauri::menu::MenuItem<tauri::Wry>>,
+    available: bool,
+) -> Result<(), String> {
+    if window.is_focused().map_err(|e| e.to_string())? {
+        item.set_enabled(available).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }

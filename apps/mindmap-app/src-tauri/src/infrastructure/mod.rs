@@ -1,112 +1,177 @@
 mod document_data;
+mod markdown;
 pub use document_data::DocumentData;
 
-use crate::{application::DocumentStore, domain::MindMap};
+use crate::application::Document;
 use std::{
     fs::File,
-    io::{BufWriter, Read, Write},
-    path::PathBuf,
+    io::{Read, Write},
+    path::Path,
 };
 
-const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
 
-pub struct JsonFileStore {
-    path: PathBuf,
+pub fn extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
 }
 
-impl JsonFileStore {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
+pub fn read_document(path: &Path) -> Result<Document, String> {
+    let mut text = String::new();
+    File::open(path)
+        .and_then(|f| {
+            f.take(MAX_DOCUMENT_BYTES as u64 + 1)
+                .read_to_string(&mut text)
+        })
+        .map_err(|e| e.to_string())?;
+    if text.len() > MAX_DOCUMENT_BYTES {
+        return Err("Document exceeds 4 MiB.".into());
     }
+    let document = match extension(path).as_str() {
+        "json" => Document::new(
+            serde_json::from_str::<DocumentData>(&text)
+                .map_err(|e| e.to_string())?
+                .into(),
+        ),
+        "md" | "markdown" => markdown::import(path, text)?,
+        "yaml" | "yml" => {
+            let mut options = serde_saphyr::Options::default();
+            options.reject_unsupported_tags = true;
+            options.reject_tagged_field_names = true;
+            options
+                .budget
+                .get_or_insert_with(Default::default)
+                .max_aliases = 0;
+            serde_saphyr::from_str_with_options(&text, options).map_err(|e| e.to_string())?
+        }
+        _ => return Err("Choose a YAML, Markdown or legacy JSON file.".into()),
+    };
+    document.validate()?;
+    Ok(document)
 }
 
-impl DocumentStore for JsonFileStore {
-    fn read(&self) -> Result<MindMap, String> {
-        let file =
-            File::open(&self.path).map_err(|error| format!("Could not open the file: {error}"))?;
-        let mut contents = Vec::new();
-        file.take(MAX_DOCUMENT_BYTES + 1)
-            .read_to_end(&mut contents)
-            .map_err(|error| format!("Could not read the file: {error}"))?;
-        if contents.len() as u64 > MAX_DOCUMENT_BYTES {
-            return Err("The document exceeds the 4 MiB file limit.".into());
-        }
-        serde_json::from_slice::<DocumentData>(&contents)
-            .map(Into::into)
-            .map_err(|error| format!("The file is not a valid fluffy-mind document: {error}"))
+pub fn write_document(path: &Path, document: &Document) -> Result<(), String> {
+    document.validate()?;
+    if !matches!(extension(path).as_str(), "yaml" | "yml") {
+        return Err("Choose a .yaml or .yml filename.".into());
     }
+    let text = serde_saphyr::to_string(document).map_err(|e| e.to_string())?;
+    write_text(path, &text)
+}
 
-    fn write(&self, document: &MindMap) -> Result<(), String> {
-        let directory = self
-            .path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .ok_or("The save path has no parent directory.")?;
-        let mut temp = tempfile::NamedTempFile::new_in(directory)
-            .map_err(|error| format!("Could not create the save file: {error}"))?;
-        {
-            let mut writer = BufWriter::new(temp.as_file_mut());
-            serde_json::to_writer_pretty(&mut writer, &DocumentData::from(document))
-                .map_err(|error| format!("Could not write the document: {error}"))?;
-            writer
-                .write_all(b"\n")
-                .and_then(|()| writer.flush())
-                .map_err(|error| format!("Could not flush the document: {error}"))?;
-        }
-        temp.as_file()
-            .sync_all()
-            .map_err(|error| format!("Could not sync the save file: {error}"))?;
-        temp.persist(&self.path)
-            .map_err(|error| format!("Could not replace the save file: {error}"))?;
-        Ok(())
+pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
+    if text.len() > MAX_DOCUMENT_BYTES {
+        return Err("Document exceeds 4 MiB.".into());
     }
+    let parent = path.parent().ok_or("Missing parent directory.")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    tmp.write_all(text.as_bytes())
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::{open_document, save_document};
+    use std::fs;
+    const JSON: &str =
+        r#"{"version":1,"rootId":"a","nodes":[{"id":"a","title":"안녕\nhello","parentId":null}]}"#;
 
     #[test]
-    fn round_trip_overwrite_preserves_unicode_and_tree() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("test.mindmap.json");
-        let store = JsonFileStore::new(path);
-        let mut document = MindMap::from(serde_json::from_str::<DocumentData>(
-            r#"{"version":1,"rootId":"root","nodes":[{"id":"root","parentId":null,"title":"마인드맵"},{"id":"child","parentId":"root","title":"아이디어","side":"left"}]}"#,
-        )
-        .unwrap());
-
-        save_document(&store, &document).unwrap();
-        assert_eq!(open_document(&store).unwrap(), document);
-        document.nodes[1].title = "첫 번째 줄\n두 번째 줄".to_owned();
-        save_document(&store, &document).unwrap();
-        assert_eq!(open_document(&store).unwrap(), document);
-        assert_eq!(directory.path().read_dir().unwrap().count(), 1);
+    fn legacy_migration_preserves_tree_and_original_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("map.json");
+        let new = dir.path().join("map.mindmap.yaml");
+        fs::write(&old, JSON).unwrap();
+        let mut doc = read_document(&old).unwrap();
+        write_document(&new, &doc).unwrap();
+        assert_eq!(read_document(&new).unwrap(), doc);
+        assert_eq!(fs::read_to_string(old).unwrap(), JSON);
+        let saved = fs::read(&new).unwrap();
+        doc.map.nodes[0].parent_id = Some("a".into());
+        assert!(write_document(&new, &doc).is_err());
+        assert_eq!(fs::read(&new).unwrap(), saved);
     }
 
     #[test]
-    fn invalid_tree_cannot_replace_a_saved_document() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("test.mindmap.json");
-        let store = JsonFileStore::new(path.clone());
-        let mut document = MindMap::from(serde_json::from_str::<DocumentData>(
-            r#"{"version":1,"rootId":"root","nodes":[{"id":"root","parentId":null,"title":"Root"},{"id":"child","parentId":"root","title":"Child"}]}"#,
-        )
-        .unwrap());
-        save_document(&store, &document).unwrap();
-        document.nodes[1].parent_id = Some("child".to_owned());
+    fn markdown_survives_yaml_and_map_edits_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("notes.md");
+        let yaml = dir.path().join("map.yaml");
+        for ending in ["", "\n", "\n\n", "\r\n"] {
+            let input = format!("\u{feff}# 한글 🐇\r\n\r\n- one  \n  - two\n\n\tcode\n\n```\n# not a heading\n```\n\n| a | b |\n|---|---|\n| x | y |{ending}");
+            fs::write(&md, &input).unwrap();
+            let mut doc = read_document(&md).unwrap();
+            assert_eq!(doc.map.nodes.len(), 3);
+            assert_eq!(
+                doc.map.nodes[2].parent_id.as_ref(),
+                Some(&doc.map.nodes[1].id)
+            );
+            doc.map.nodes[0].title = "edited".into();
+            write_document(&yaml, &doc).unwrap();
+            let reopened = read_document(&yaml).unwrap();
+            assert_eq!(
+                reopened.source_markdown.unwrap().text.as_bytes(),
+                input.as_bytes()
+            );
+        }
+    }
 
-        assert!(save_document(&store, &document).is_err());
-        assert_eq!(
-            open_document(&store).unwrap().nodes[1].parent_id.as_deref(),
-            Some("root")
-        );
-        std::fs::write(
-            &path,
-            serde_json::to_vec(&DocumentData::from(&document)).unwrap(),
-        )
-        .unwrap();
-        assert!(open_document(&store).is_err());
+    #[test]
+    fn plain_markdown_preserves_whitespace_and_final_newlines() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("source.md");
+        let yaml = dir.path().join("map.yaml");
+        for content in [
+            "# title",
+            "# title\n",
+            "# title\n\n\n",
+            "# title\n\nbody  \nnext\n\tcode\n",
+            "\u{feff}# title",
+            "# title\n\nbody\u{0085}next\u{2028}last",
+        ] {
+            std::fs::write(&md, content).unwrap();
+            write_document(&yaml, &read_document(&md).unwrap()).unwrap();
+            let restored = read_document(&yaml).unwrap().source_markdown.unwrap();
+            assert_eq!(restored.text, content);
+        }
+    }
+
+    #[test]
+    fn malformed_or_unsupported_yaml_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("bad.yaml");
+        let base="format: fluffy-mind\nschemaVersion: 2\nmap:\n  rootId: a\n  nodes: [{ id: a, parentId: null, title: hello }]\n";
+        for text in [
+            base.replace("schemaVersion: 2", "schemaVersion: 3"),
+            base.replace("hello", "!custom hello"),
+            base.replace("rootId: a", "rootId: &id a")
+                .replace("id: a,", "id: *id,"),
+            base.replace("title: hello", "title: hello, title: world"),
+        ] {
+            fs::write(&p, text).unwrap();
+            assert!(read_document(&p).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod layout_file_tests {
+    use super::*;
+    #[test]
+    fn yaml_layout_is_optional_and_round_trips_without_colors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("layout.mindmap.yaml");
+        std::fs::write(&path, "format: fluffy-mind\nschemaVersion: 2\nmap:\n  rootId: r\n  nodes: [{id: r, title: root, parentId: null}]\nlayout:\n  engine: branch-underline-v1\n  boxes: {r: {x: 0, y: 0, width: 121, height: 49}}\n  viewport: {centerX: -10.5, centerY: 42, zoom: 0.8}\n").unwrap();
+        let original = read_document(&path).unwrap();
+        write_document(&path, &original).unwrap();
+        assert_eq!(read_document(&path).unwrap(), original);
+        assert!(!std::fs::read_to_string(path)
+            .unwrap()
+            .contains("branchColors"));
     }
 }

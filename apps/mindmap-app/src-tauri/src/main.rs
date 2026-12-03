@@ -17,7 +17,23 @@ fn main() {
                 MenuItem::with_id(app, "new-document", "New Window", true, Some("CmdOrCtrl+N"))?;
             let open = MenuItem::with_id(app, "open-document", "Open…", true, Some("CmdOrCtrl+O"))?;
             let save = MenuItem::with_id(app, "save-document", "Save", true, Some("CmdOrCtrl+S"))?;
-            let actions: &[&dyn tauri::menu::IsMenuItem<_>] = &[&new, &open, &save];
+            let export = MenuItem::with_id(
+                app,
+                "export-map",
+                "Export Map as Markdown…",
+                true,
+                None::<&str>,
+            )?;
+            let original = MenuItem::with_id(
+                app,
+                "export-original",
+                "Export Original Markdown…",
+                false,
+                None::<&str>,
+            )?;
+            app.manage(original.clone());
+            let actions: &[&dyn tauri::menu::IsMenuItem<_>] =
+                &[&new, &open, &save, &export, &original];
             for item in menu.items()? {
                 if let Some(file) = item.as_submenu() {
                     if file.text()? == "File" {
@@ -42,7 +58,10 @@ fn main() {
                 .into_values()
                 .find(|window| window.is_focused().unwrap_or(false))
             {
-                if matches!(event.id().as_ref(), "open-document" | "save-document") {
+                if matches!(
+                    event.id().as_ref(),
+                    "open-document" | "save-document" | "export-map" | "export-original"
+                ) {
                     let _ = app.emit_to(
                         EventTarget::window(window.label()),
                         "document-action",
@@ -68,6 +87,8 @@ fn main() {
             inbound::confirm_unsaved_changes,
             inbound::open_mind_map,
             inbound::save_mind_map,
+            inbound::export_markdown,
+            inbound::set_original_export_available,
             mcp::take_initial_mind_map
         ])
         .build(tauri::generate_context!())

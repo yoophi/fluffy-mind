@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 const VERSION: u8 = 1;
@@ -5,25 +6,34 @@ const MAX_NODES: usize = 1000;
 const MAX_DEPTH: usize = 64;
 const MAX_TITLE_LENGTH: usize = 160;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MindMap {
+    #[serde(skip, default = "map_version")]
     pub version: u8,
     pub root_id: String,
     pub nodes: Vec<Node>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum BranchSide {
     Left,
     Right,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Node {
     pub id: String,
     pub parent_id: Option<String>,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<BranchSide>,
+}
+
+fn map_version() -> u8 {
+    VERSION
 }
 
 impl MindMap {
