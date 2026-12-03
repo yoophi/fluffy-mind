@@ -93,3 +93,14 @@
 .note-preview blockquote { border-left: 3px solid var(--border); padding-left: .7em; }
 .note-preview pre { overflow: auto; background: var(--muted); padding: .6em; }
 .note-preview td, .note-preview th { border: 1px solid var(--border); padding: .2em .4em; }
+
+.editor-outline li > button:first-child { touch-action: none; user-select: none; }
+.editor-outline li[data-dragging="true"] { opacity: .5; }
+.editor-outline li[data-drop="inside"] { outline: 2px solid var(--ring); border-radius: 5px; }
+.editor-outline li[data-drop="invalid"] { outline: 1px dashed var(--destructive); }
+.editor-outline li:is([data-drop="before"], [data-drop="after"])::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 2px;
+  border-radius: 2px; background: var(--ring); pointer-events: none;
+}
+.editor-outline li[data-drop="before"]::after { top: -2px; }
+.editor-outline li[data-drop="after"]::after { bottom: -2px; }

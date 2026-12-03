@@ -183,7 +183,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     }
   }
 
-  function move(id: string, parentId: string, side: BranchSide, beforeId: string | null) {
+  function move(id: string, parentId: string, side: BranchSide, beforeId: string | null, order: "branch" | "outline" = "branch") {
     if (busy.current) return;
     const node = layout.byId.get(id);
     const parent = layout.byId.get(parentId);
@@ -192,10 +192,10 @@ export function useEditor(initialMap: MindMap | null = null) {
     const rootBranch = parentId === map.rootId;
     const direction = rootBranch ? side : parent.direction;
     const siblings = layout.nodes.filter((candidate) =>
-      candidate.parentId === parentId && candidate.direction === direction,
+      candidate.parentId === parentId && (order === "outline" || candidate.direction === direction),
     );
     const currentIndex = siblings.findIndex((candidate) => candidate.id === id);
-    if (currentIndex >= 0 && (siblings[currentIndex + 1]?.id ?? null) === beforeId) return;
+    if (currentIndex >= 0 && node.direction === direction && (siblings[currentIndex + 1]?.id ?? null) === beforeId) return;
 
     const nodes = map.nodes.filter((candidate) => candidate.id !== id);
     const lastSibling = siblings.filter((candidate) => candidate.id !== id).pop();

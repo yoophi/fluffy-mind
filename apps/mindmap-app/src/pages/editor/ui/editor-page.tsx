@@ -1,4 +1,4 @@
-import { ArrowDownRight, ListTree, NotebookText, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
 import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-resizable-panels";
 import { isTauri } from "@tauri-apps/api/core";
@@ -7,6 +7,7 @@ import type { NoteMode } from "./note-panel";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { MindMapCanvas, type MindMap } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
+import { OutlinePanel } from "./outline-panel";
 import "./editor-page.css";
 
 const NotePanel = lazy(() => import("./note-panel"));
@@ -98,22 +99,9 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
           maxSize: "340px",
           contentClassName: "editor-outline-pane p-0",
           content: (
-            <aside className="editor-outline" aria-label="Document outline">
-              <ul>
-                {editor.layout.nodes.map((node) => (
-                  <li key={node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
-                    <Button type="button" variant="ghost" disabled={editor.pending} aria-pressed={node.id === editor.selected.id} data-branch={node.branch} title={node.title} onClick={() => selectOutline(node.id)} onDoubleClick={() => editor.edit(node.id)}>
-                      <span className="editor-outline-label">{node.title}</span>
-                    </Button>
-                    <button className="outline-note-action" type="button" disabled={editor.pending}
-                      aria-label={`${node.note ? "노트 보기" : "노트 추가"}: ${node.title}`}
-                      onClick={() => openNote(node.id, node.note ? "view" : "edit")}>
-                      {node.note ? <NotebookText size={14} /> : <Plus size={14} />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </aside>
+            <OutlinePanel key={editor.openGeneration} layout={editor.layout} selectedId={editor.selected.id}
+              disabled={editor.pending} select={selectOutline} edit={editor.edit} openNote={openNote}
+              move={(id, parent, side, before) => editor.move(id, parent, side, before, "outline")} />
           ),
         }}
         rightPanel={{
