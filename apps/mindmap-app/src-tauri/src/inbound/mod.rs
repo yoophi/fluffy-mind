@@ -1,3 +1,5 @@
+pub mod mcp;
+
 use crate::{
     application::{open_document, save_document},
     domain::MindMap,

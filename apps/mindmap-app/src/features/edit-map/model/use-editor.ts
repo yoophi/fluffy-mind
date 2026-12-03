@@ -7,14 +7,15 @@ import {
   newMap, openDocument, saveDocument, type BranchSide, type MindMap,
 } from "../../../entities/mind-map";
 
-export function useEditor() {
+export function useEditor(initialMap: MindMap | null = null) {
   const [map, setMap] = useState(() => {
+    if (initialMap) return initialMap;
     const blank = isTauri()
       ? getCurrentWindow().label.startsWith("document-")
       : new URLSearchParams(window.location.search).has("new");
     return blank ? newMap() : demoMap();
   });
-  const [savedMap, setSavedMap] = useState(map);
+  const [savedMap, setSavedMap] = useState<MindMap | null>(initialMap ? null : map);
   const [selectedId, setSelected] = useState(map.rootId);
   const [editingId, setEditing] = useState<string | null>(null);
   const [path, setPath] = useState<string | null>(null);

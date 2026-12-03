@@ -5,9 +5,9 @@ mod domain;
 mod inbound;
 mod infrastructure;
 
+use inbound::mcp;
 use tauri::menu::{Menu, MenuItem, Submenu};
-
-use tauri::{Emitter, EventTarget, Manager};
+use tauri::{Emitter, EventTarget, Manager, WindowEvent};
 
 fn main() {
     tauri::Builder::default()
@@ -52,10 +52,23 @@ fn main() {
             }
         })
         .plugin(tauri_plugin_dialog::init())
+        .manage(mcp::InitialMaps::default())
+        .setup(|app| {
+            if let Err(error) = mcp::start(app.handle()) {
+                eprintln!("Could not start Mindmap MCP server: {error}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                window.state::<mcp::InitialMaps>().take(window.label());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             inbound::confirm_unsaved_changes,
             inbound::open_mind_map,
-            inbound::save_mind_map
+            inbound::save_mind_map,
+            mcp::take_initial_mind_map
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Mindmap")
