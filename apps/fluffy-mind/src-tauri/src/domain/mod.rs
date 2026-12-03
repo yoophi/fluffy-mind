@@ -100,4 +100,114 @@ impl MindMap {
         }
         Ok(())
     }
+
+    /// Moves a subtree under `parent_id`, before the sibling `before_id` or last.
+    pub fn move_node(
+        &mut self,
+        id: &str,
+        parent_id: String,
+        before_id: Option<String>,
+        side: Option<BranchSide>,
+    ) -> Result<(), &'static str> {
+        let index = self
+            .nodes
+            .iter()
+            .position(|n| n.id == id)
+            .ok_or("Unknown node ID.")?;
+        let is_sibling = |n: &Node| {
+            Some(n.id.as_str()) == before_id.as_deref()
+                && n.id != id
+                && n.parent_id.as_deref() == Some(parent_id.as_str())
+        };
+        if before_id.is_some() && !self.nodes.iter().any(is_sibling) {
+            return Err("beforeId must identify a sibling under the destination parent.");
+        }
+        let mut node = self.nodes.remove(index);
+        let at = self
+            .nodes
+            .iter()
+            .position(is_sibling)
+            .unwrap_or(self.nodes.len());
+        // Only root branches have a side; one that stays on the root keeps it unless a new side is given.
+        let under_root = parent_id == self.root_id;
+        let was_root_branch = node.parent_id.as_deref() == Some(self.root_id.as_str());
+        node.side = if !under_root {
+            None
+        } else if side.is_some() {
+            side
+        } else if was_root_branch {
+            node.side
+        } else {
+            None
+        };
+        node.parent_id = Some(parent_id);
+        self.nodes.insert(at, node);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(id: &str, parent: Option<&str>, side: Option<BranchSide>) -> Node {
+        Node {
+            id: id.into(),
+            parent_id: parent.map(Into::into),
+            title: id.into(),
+            note: None,
+            color: None,
+            side,
+        }
+    }
+
+    fn map() -> MindMap {
+        MindMap {
+            version: VERSION,
+            root_id: "root".into(),
+            nodes: vec![
+                node("root", None, None),
+                node("a", Some("root"), Some(BranchSide::Left)),
+                node("b", Some("root"), Some(BranchSide::Left)),
+                node("c", Some("root"), None),
+            ],
+        }
+    }
+
+    #[test]
+    fn reordering_a_root_branch_keeps_its_side() {
+        let mut map = map();
+        map.move_node("b", "root".into(), Some("a".into()), None)
+            .unwrap();
+        assert_eq!(
+            map.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["root", "b", "a", "c"]
+        );
+        assert_eq!(map.nodes[1].side, Some(BranchSide::Left));
+        map.validate().unwrap();
+    }
+
+    #[test]
+    fn side_is_set_on_the_root_and_cleared_below_it() {
+        let mut map = map();
+        map.move_node("c", "root".into(), None, Some(BranchSide::Left))
+            .unwrap();
+        assert_eq!(map.nodes.last().unwrap().side, Some(BranchSide::Left));
+        map.move_node("a", "c".into(), None, None).unwrap();
+        assert_eq!(map.nodes.iter().find(|n| n.id == "a").unwrap().side, None);
+        map.validate().unwrap();
+    }
+
+    #[test]
+    fn rejects_unknown_nodes_and_foreign_siblings() {
+        let mut map = map();
+        assert!(map.move_node("x", "root".into(), None, None).is_err());
+        assert!(map
+            .move_node("a", "c".into(), Some("b".into()), None)
+            .is_err());
+        assert!(map
+            .move_node("a", "root".into(), Some("a".into()), None)
+            .is_err());
+        assert_eq!(map, self::map());
+    }
 }

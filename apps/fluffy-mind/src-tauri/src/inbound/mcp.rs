@@ -284,17 +284,9 @@ impl FluffyMindServer {
                     parent_id,
                     before_id,
                     side,
-                } => {
-                    let mut node = map.nodes.remove(index);
-                    let at = match before_id {
-                        Some(id) => map.nodes.iter().position(|n| n.id == id && n.parent_id.as_ref() == Some(&parent_id))
-                            .ok_or_else(|| failure("beforeId must identify a sibling under the destination parent."))?,
-                        None => map.nodes.len(),
-                    };
-                    node.parent_id = Some(parent_id);
-                    node.side = side;
-                    map.nodes.insert(at, node);
-                }
+                } => map
+                    .move_node(&args.node_id, parent_id, before_id, side)
+                    .map_err(failure)?,
                 NodeEdit::Add { .. } => unreachable!(),
             }
         }
