@@ -306,15 +306,14 @@ impl FluffyMindServer {
         Parameters(args): Parameters<CreateMap>,
     ) -> Result<Json<CreatedMap>, CallToolResult> {
         let map = MindMap::from(args.document);
-        map.validate()
-            .map_err(|error| CallToolResult::error(vec![ContentBlock::text(error)]))?;
+        map.validate().map_err(failure)?;
 
         let app = self.app.clone();
         tauri::async_runtime::spawn_blocking(move || open_map_window(&app, &map, args.view))
             .await
-            .map_err(|error| CallToolResult::error(vec![ContentBlock::text(error.to_string())]))?
+            .map_err(failure)?
             .map(Json)
-            .map_err(|error| CallToolResult::error(vec![ContentBlock::text(error.to_string())]))
+            .map_err(failure)
     }
 }
 
