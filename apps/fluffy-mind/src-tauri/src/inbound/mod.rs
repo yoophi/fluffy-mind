@@ -1,8 +1,8 @@
 pub mod mcp;
 
 use crate::{
-    application::{CanvasLayout, Document, MarkdownSource},
-    infrastructure::{extension, read_document, write_document, write_text, DocumentData},
+    application::{CanvasLayout, Document, DocumentData, MarkdownSource},
+    infrastructure::{extension, read_document, write_document, write_text},
 };
 use serde::Serialize;
 use std::path::Path;

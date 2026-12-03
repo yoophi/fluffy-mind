@@ -22,7 +22,7 @@ use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri::{Emitter, EventTarget};
 use tokio::sync::oneshot;
 
-use crate::{domain::MindMap, infrastructure::DocumentData};
+use crate::{application::DocumentData, domain::MindMap};
 
 const DEFAULT_ADDR: &str = if cfg!(dev) {
     "127.0.0.1:7442"

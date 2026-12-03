@@ -1,8 +1,6 @@
-mod document_data;
 mod markdown;
-pub use document_data::DocumentData;
 
-use crate::application::Document;
+use crate::application::{Document, DocumentData};
 use std::{
     fs::File,
     io::{Read, Write},

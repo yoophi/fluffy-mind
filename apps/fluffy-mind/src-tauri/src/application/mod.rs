@@ -1,3 +1,6 @@
+mod document_data;
+pub use document_data::DocumentData;
+
 use crate::domain::MindMap;
 use serde::{Deserialize, Serialize};
 
