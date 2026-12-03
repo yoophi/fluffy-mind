@@ -1,6 +1,6 @@
 [package]
 name = "fluffy-mind"
-version = "2026.12.1"
+version = "2026.12.2"
 description = "A local mind map editor"
 edition = "2021"
 

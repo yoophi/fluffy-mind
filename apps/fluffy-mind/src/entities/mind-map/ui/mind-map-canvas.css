@@ -121,3 +121,69 @@ form.mindmap-node .mindmap-node-title { visibility: hidden; }
 .mindmap-topic-select { min-width: 0; flex: 1; color: inherit; text-align: inherit; font: inherit; cursor: pointer; }
 .canvas-note-icon { flex: none; margin-left: 4px; padding: 3px; color: var(--muted-foreground); cursor: pointer; }
 .canvas-note-icon:hover { color: var(--primary); }
+
+.mindmap-layer { position: absolute; inset: 0; }
+.canvas-view-switch {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+[data-node-tree="true"] .mindmap-edges line {
+  stroke: #64748b;
+  stroke-width: 2;
+  stroke-opacity: .45;
+}
+[data-node-tree="true"] .mindmap-node {
+  min-width: var(--diameter);
+  padding: calc(var(--diameter) + 4px) 0 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.35;
+}
+[data-node-tree="true"] .mindmap-node[data-root="true"] { font-size: 16px; }
+[data-node-tree="true"] .mindmap-topic-select::before,
+[data-node-tree="true"] form.mindmap-node::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--diameter);
+  height: var(--diameter);
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--node-fill);
+  box-shadow: 0 2px 4px #0003;
+}
+[data-node-tree="true"] [aria-pressed="true"]::before { outline: 2px solid var(--primary); }
+[data-node-tree="true"] .mindmap-node textarea {
+  top: calc(var(--diameter) + 4px);
+  height: calc(100% - var(--diameter) - 4px);
+  padding: 0;
+}
+
+.canvas-view-switch button { position: relative; }
+.canvas-view-tooltip {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: -3px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--foreground);
+  color: var(--background);
+  font: 500 12px/1.4 var(--app-font);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.canvas-view-switch button:is(:hover, :focus-visible) .canvas-view-tooltip { visibility: visible; }
+
+[data-node-tree="true"] .mindmap-topic-select { cursor: grab; user-select: none; }
+[data-node-tree="true"] .mindmap-topic-select:active { cursor: grabbing; }

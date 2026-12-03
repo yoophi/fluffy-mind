@@ -67,6 +67,7 @@
   align-items: center; justify-content: center; border-radius: 5px; background: var(--sidebar); color: var(--muted-foreground);
   opacity: 0; cursor: pointer;
 }
+.editor-outline .outline-note-action[data-has-note="true"],
 .editor-outline li:hover .outline-note-action,
 .editor-outline li:focus-within .outline-note-action { opacity: 1; }
 .editor-outline .outline-note-action:hover { background: var(--selection); color: var(--foreground); }

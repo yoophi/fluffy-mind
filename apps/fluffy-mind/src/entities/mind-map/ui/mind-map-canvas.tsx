@@ -1,15 +1,17 @@
 import { Button } from "@yoophi/ui/components/button";
-import { Maximize, Minus, NotebookText, Plus } from "lucide-react";
-import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
+import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
 import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
+import { animateNodeTree, treeRadius } from "../model/tree-layout";
 import "./mind-map-canvas.css";
 
 type View = { x: number; y: number; scale: number };
 type Size = { width: number; height: number };
 type Gesture =
   | { kind: "pan"; pointer: number; x: number; y: number; view: View }
+  | { kind: "graph"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean; view: View }
   | { kind: "node"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean };
 type DropTarget =
   | { kind: "parent" | "invalid"; id: string; side: BranchSide }
@@ -40,14 +42,51 @@ function fit(size: Size, layout: MapLayout): View {
   };
 }
 
-export function MindMapCanvas({ layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
+export function MindMapCanvas(props: Props) {
+  const [tree, setTree] = useState(false);
+  return (
+    <section className="mindmap-canvas" aria-label={tree ? "그래프 캔버스" : "Mind map canvas"}>
+      <div className="mindmap-layer" inert={tree} style={{ visibility: tree ? "hidden" : "visible" }}>
+        <CanvasSurface {...props} tree={false} editingId={tree ? null : props.editingId} />
+      </div>
+      {tree && <div className="mindmap-layer"><CanvasSurface {...props} tree initialLayout={null} snapshot={undefined} /></div>}
+      <div className="canvas-view-switch" role="group" aria-label="캔버스 보기">
+        {[
+          { label: "마인드맵으로 보기", icon: GitFork, graph: false },
+          { label: "그래프로 보기", icon: Waypoints, graph: true },
+        ].map(({ label, icon: Icon, graph }) => (
+          <Button key={label} type="button" size="icon" variant={tree === graph ? "secondary" : "ghost"}
+            aria-label={label} aria-pressed={tree === graph} onClick={() => setTree(graph)}>
+            <Icon size={16} aria-hidden="true" />
+            <span className="canvas-view-tooltip" aria-hidden="true">{label}</span>
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props & { tree: boolean }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
   const originalTree = useRef(source);
-  const layout = useMemo(() => layoutMap({
+  const [graphFrame, setGraphFrame] = useState<{ source: MapLayout; layout: MapLayout } | null>(null);
+  const previousFrame = useRef<MapLayout | null>(null);
+  const graph = useRef<ReturnType<typeof animateNodeTree> | null>(null);
+  useLayoutEffect(() => {
+    if (!tree) return;
+    const simulation = animateNodeTree(source, sizes, previousFrame.current, frame => {
+      previousFrame.current = frame;
+      setGraphFrame({ source, layout: frame });
+    });
+    graph.current = simulation;
+    return () => { simulation.stop(); graph.current = null; };
+  }, [tree, source, sizes]);
+  const staticLayout = useMemo(() => tree ? source : layoutMap({
     version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
-  }, sizes, initialLayout, originalTree.current), [source, sizes, initialLayout]);
+  }, sizes, initialLayout, originalTree.current), [tree, source, sizes, initialLayout]);
+  const layout = tree && graphFrame?.source === source ? graphFrame.layout : staticLayout;
   const [draft, setDraft] = useState<string | null>(null);
 
   useLayoutEffect(() => {
@@ -111,7 +150,7 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
         y: y - (y - current.y) * scale / current.scale,
       };
     });
-  }, [size, layout]);
+  }, []);
 
   useEffect(() => {
     const element = area.current;
@@ -135,10 +174,10 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
     }
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [size, layout, zoomAt]);
+  }, [zoomAt]);
 
   useEffect(() => {
-    const node = layout.byId.get(selectedId);
+    const node = (tree ? previousFrame.current : staticLayout)?.byId.get(selectedId);
     if (!node) return;
     setView((current) => {
       if (!current) return null;
@@ -151,7 +190,7 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
       const dy = Math.min(maxTop, Math.max(margin, top)) - top;
       return dx !== 0 || dy !== 0 ? { ...current, x: current.x + dx, y: current.y + dy } : current;
     });
-  }, [selectedId, size, layout]);
+  }, [selectedId, size, tree, staticLayout]);
 
   function findDrop(node: PlacedNode, x: number, y: number): DropTarget {
     const mapX = (x - view.x) / view.scale;
@@ -196,8 +235,9 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
     const button = element?.closest<HTMLButtonElement>("button[data-node-id]");
     if (button) {
       const node = layout.byId.get(button.dataset.nodeId ?? "");
-      if (disabled || !node || node.parentId === null) return;
-      gesture.current = { kind: "node", pointer: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false };
+      if (disabled || !node || (!tree && node.parentId === null)) return;
+      const start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false };
+      gesture.current = tree ? { ...start, kind: "graph", view } : { ...start, kind: "node" };
       button.setPointerCapture(event.pointerId);
     } else if (!element?.closest("button, input, form")) {
       gesture.current = { kind: "pan", pointer: event.pointerId, x: event.clientX, y: event.clientY, view };
@@ -215,8 +255,16 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
       setView({ ...current.view, x: current.view.x + dx, y: current.view.y + dy });
     } else {
       if (!current.moved && Math.hypot(dx, dy) < 5) return;
-      current.moved = true;
       ignorePointerClick.current = true;
+      if (current.kind === "graph") {
+        if (!current.moved) setView(current.view);
+        current.moved = true;
+        graph.current?.move(current.node.id,
+          current.node.x + current.node.width / 2 + dx / current.view.scale,
+          current.node.y + treeRadius(current.node.depth) + dy / current.view.scale);
+        return;
+      }
+      current.moved = true;
       const bounds = event.currentTarget.getBoundingClientRect();
       const x = event.clientX - bounds.left;
       const y = event.clientY - bounds.top;
@@ -230,6 +278,7 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
     gesture.current = null;
     setPanning(false);
     setDragging(null);
+    if (current.kind === "graph" && current.moved) graph.current?.release(current.node.id);
     if (!commit || current.kind !== "node" || !current.moved) return;
 
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -247,7 +296,7 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
   }
 
   return (
-    <section className="mindmap-canvas" aria-label="Mind map canvas">
+    <div data-node-tree={tree}>
       <div
         className="mindmap-surface"
         ref={area}
@@ -263,6 +312,9 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
             {layout.nodes.map((node) => {
               const parent = node.parentId === null ? undefined : layout.byId.get(node.parentId);
               if (!parent) return null;
+              if (tree) return <line key={node.id}
+                x1={parent.x + parent.width / 2} y1={parent.y + treeRadius(parent.depth)}
+                x2={node.x + node.width / 2} y2={node.y + treeRadius(node.depth)} />;
               const left = node.direction === "left";
               const x1 = parent.x + (left ? 0 : parent.width);
               const x2 = node.x + (left ? node.width : 0);
@@ -288,7 +340,10 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
               "data-dragged": dragging?.id === node.id,
               "data-drop": dragging?.target.kind !== "sibling" && dragging?.target.id === node.id
                 ? dragging.target.kind : undefined,
-              style: { ...position, color: node.color },
+              style: { ...position, color: node.color, ...(tree && {
+                "--diameter": `${treeRadius(node.depth) * 2}px`,
+                "--node-fill": ["#ff6b6b", "#4ecdc4", "#45b7d1", "#96ceb4"][Math.min(node.depth, 3)],
+              }) } as CSSProperties,
             };
             if (editingId === node.id) {
               return <form key={node.id} {...appearance} onSubmit={(event) => {
@@ -349,13 +404,13 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
           </div>
         )}
       </div>
-      <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>
+      {!tree && <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>}
       <div className="mindmap-zoom" role="group" aria-label="Canvas zoom">
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
         <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => { setRestoreView(false); setView(null); }}><Maximize size={15} /></Button>
       </div>
-    </section>
+    </div>
   );
 }

@@ -115,7 +115,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, openN
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
           <span className="editor-outline-label">{node.title}</span>
         </Button>
-        <button className="outline-note-action" type="button" disabled={disabled}
+        <button className="outline-note-action" type="button" disabled={disabled} data-has-note={Boolean(node.note)}
           aria-label={`${node.note ? "노트 보기" : "노트 추가"}: ${node.title}`}
           onClick={() => openNote(node.id, node.note ? "view" : "edit")}>
           {node.note ? <NotebookText size={14} /> : <Plus size={14} />}
