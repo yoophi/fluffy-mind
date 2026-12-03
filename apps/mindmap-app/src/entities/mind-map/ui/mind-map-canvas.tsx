@@ -1,9 +1,8 @@
 import { Button } from "@yoophi/ui/components/button";
-import { Input } from "@yoophi/ui/components/input";
 import { Maximize, Minus, Plus } from "lucide-react";
-import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BranchSide } from "../model/document";
-import { canMoveTo, nodeHeight, nodeWidth, type MapLayout, type PlacedNode } from "../model/layout";
+import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import "./mind-map-canvas.css";
 
 type View = { x: number; y: number; scale: number };
@@ -13,7 +12,7 @@ type Gesture =
   | { kind: "node"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean };
 type DropTarget =
   | { kind: "parent" | "invalid"; id: string; side: BranchSide }
-  | { kind: "sibling"; parentId: string; side: BranchSide; beforeId: string | null; x: number; y: number };
+  | { kind: "sibling"; parentId: string; side: BranchSide; beforeId: string | null; x: number; y: number; width: number };
 
 type Props = {
   layout: MapLayout;
@@ -37,8 +36,31 @@ function fit(size: Size, layout: MapLayout): View {
   };
 }
 
-export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
+export function MindMapCanvas({ layout: source, selectedId, editingId, disabled, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
   const area = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
+  const layout = useMemo(() => layoutMap({
+    version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
+  }, sizes), [source, sizes]);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    const elements = Array.from(stage.current!.querySelectorAll<HTMLElement>(".mindmap-node"));
+    function measure() {
+      const next = new Map(elements.map(el => [el.dataset.nodeId!, { width: el.offsetWidth, height: el.offsetHeight }]));
+      setSizes(previous => previous.size === next.size && elements.every(el => {
+        const id = el.dataset.nodeId!;
+        return previous.get(id)?.width === next.get(id)!.width && previous.get(id)?.height === next.get(id)!.height;
+      }) ? previous : next);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    elements.forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [source, editingId]);
+
+  useLayoutEffect(() => { setDraft(null); }, [editingId]);
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
   const [size, setSize] = useState<Size>({ width: 800, height: 560 });
@@ -102,8 +124,8 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
       const margin = 28;
       const left = node.x * current.scale + current.x;
       const top = node.y * current.scale + current.y;
-      const maxLeft = Math.max(margin, size.width - nodeWidth * current.scale - margin);
-      const maxTop = Math.max(margin, size.height - nodeHeight * current.scale - margin);
+      const maxLeft = Math.max(margin, size.width - node.width * current.scale - margin);
+      const maxTop = Math.max(margin, size.height - node.height * current.scale - margin);
       const dx = Math.min(maxLeft, Math.max(margin, left)) - left;
       const dy = Math.min(maxTop, Math.max(margin, top)) - top;
       return dx !== 0 || dy !== 0 ? { ...current, x: current.x + dx, y: current.y + dy } : current;
@@ -113,11 +135,11 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
   function findDrop(node: PlacedNode, x: number, y: number): DropTarget {
     const mapX = (x - view.x) / view.scale;
     const mapY = (y - view.y) / view.scale;
-    const side = mapX < nodeWidth / 2 ? "left" : "right";
+    const side = mapX < layout.nodes[0].width / 2 ? "left" : "right";
     const target = layout.nodes.find((candidate) =>
       candidate.id !== node.id &&
-      mapX >= candidate.x && mapX <= candidate.x + nodeWidth &&
-      mapY >= candidate.y + 7 && mapY <= candidate.y + nodeHeight - 7,
+      mapX >= candidate.x && mapX <= candidate.x + candidate.width &&
+      mapY >= candidate.y + 7 && mapY <= candidate.y + candidate.height - 7,
     );
     if (target) {
       return { kind: canMoveTo(layout, node, target) ? "parent" : "invalid", id: target.id, side };
@@ -129,7 +151,7 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
     const siblings = layout.nodes.filter((candidate) =>
       candidate.id !== node.id && candidate.parentId === parentId && candidate.direction === direction,
     );
-    const nextIndex = siblings.findIndex((candidate) => mapY < candidate.y + nodeHeight / 2);
+    const nextIndex = siblings.findIndex((candidate) => mapY < candidate.y + candidate.height / 2);
     const before = siblings[nextIndex];
     const after = siblings[nextIndex === -1 ? siblings.length - 1 : nextIndex - 1];
     return {
@@ -137,11 +159,12 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
       parentId,
       side: direction,
       beforeId: before?.id ?? null,
-      x: (before ?? after)?.x ?? (direction === node.direction ? node.x : -node.x),
-      y: before && after ? (before.y + after.y + nodeHeight) / 2
+      x: (before ?? after)?.x ?? (direction === node.direction ? node.x : layout.nodes[0].width - node.x - node.width),
+      width: (before ?? after ?? node).width,
+      y: before && after ? (before.y + after.y + after.height) / 2
         : before ? before.y - 10
-        : after ? after.y + nodeHeight + 10
-        : node.y + nodeHeight / 2,
+        : after ? after.y + after.height + 10
+        : node.y + node.height / 2,
     };
   }
 
@@ -214,24 +237,30 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
         onPointerCancel={(event) => stopGesture(event, false)}
         onLostPointerCapture={(event) => stopGesture(event, false)}
       >
-        <div className="mindmap-stage" style={{ width: layout.width, height: layout.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
+        <div ref={stage} className="mindmap-stage" style={{ width: layout.width, height: layout.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
           <svg className="mindmap-edges" aria-hidden="true" width={layout.width} height={layout.height}>
             {layout.nodes.map((node) => {
               const parent = node.parentId === null ? undefined : layout.byId.get(node.parentId);
               if (!parent) return null;
               const left = node.direction === "left";
-              const x1 = parent.x + (left ? 0 : nodeWidth);
-              const x2 = node.x + (left ? nodeWidth : 0);
-              const y1 = parent.y + nodeHeight / 2;
-              const y2 = node.y + nodeHeight / 2;
+              const x1 = parent.x + (left ? 0 : parent.width);
+              const x2 = node.x + (left ? node.width : 0);
+              const y1 = parent.y + (parent.depth === 0 ? parent.height / 2 : parent.height);
+              const y2 = node.y + node.height;
               const mid = (x1 + x2) / 2;
-              return <path key={node.id} data-branch={node.branch} d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} />;
+              const end = node.x + (left ? 0 : node.width);
+              const hue = (195 + node.branch * 137.508) % 360;
+              return <path key={node.id} data-branch={node.branch}
+                stroke={`hsl(${hue} 68% 64%)`} strokeWidth={1 + 4 / node.depth}
+                d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2} H ${end}`} />;
+
             })}
           </svg>
           {layout.nodes.map((node) => {
-            const position = { left: node.x, top: node.y, width: nodeWidth, height: nodeHeight };
+            const position = { left: node.x, top: node.y };
             const appearance = {
               className: "mindmap-node",
+              "data-node-id": node.id,
               "data-root": node.depth === 0,
               "data-branch": node.branch,
               "data-selected": selectedId === node.id,
@@ -245,15 +274,18 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
                 event.preventDefault();
                 onRename(node.id, String(new FormData(event.currentTarget).get("title") ?? ""));
               }}>
-                <Input
-                  autoFocus
-                  aria-label="Topic title"
-                  name="title"
+                <span className="mindmap-node-title" aria-hidden="true">{(draft ?? node.title) + "\u200b"}</span>
+                <textarea autoFocus aria-label="Topic title" name="title"
                   defaultValue={node.title}
-                  onFocus={(event) => event.currentTarget.select()}
-                  onBlur={(event) => onRename(node.id, event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+                  onChange={event => setDraft(event.currentTarget.value)}
+                  onFocus={event => event.currentTarget.select()}
+                  onBlur={event => onRename(node.id, event.currentTarget.value)}
+                  onKeyDown={event => {
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    } else if (event.key === "Escape") {
                       event.preventDefault();
                       onCancelEdit();
                     }
@@ -266,7 +298,6 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
                 key={node.id}
                 type="button"
                 {...appearance}
-                data-node-id={node.id}
                 aria-label={node.title}
                 aria-pressed={selectedId === node.id}
                 disabled={disabled}
@@ -278,13 +309,12 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
                   if (!ignorePointerClick.current) onEdit(node.id);
                 }}
               >
-                <span className="mindmap-node-dot" />
                 <span className="mindmap-node-title">{node.title}</span>
               </button>
             );
           })}
           {dragging?.target.kind === "sibling" && (
-            <div className="mindmap-insertion" style={{ left: dragging.target.x, top: dragging.target.y, width: nodeWidth }} />
+            <div className="mindmap-insertion" style={{ left: dragging.target.x, top: dragging.target.y, width: dragging.target.width }} />
           )}
         </div>
         {dragging && (

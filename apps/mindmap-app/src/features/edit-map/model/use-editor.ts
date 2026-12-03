@@ -96,7 +96,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   async function runFileAction(action: () => Promise<void>) {
     if (busy.current) return;
     const input = document.activeElement;
-    if (input instanceof HTMLInputElement) flushSync(() => input.blur());
+    if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) flushSync(() => input.blur());
     busy.current = true;
     setEditing(null);
     setPending(true);

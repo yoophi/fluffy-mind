@@ -1,9 +1,3 @@
-:root {
-  --mindmap-branch-0: #728265;
-  --mindmap-branch-1: #9c7259;
-  --mindmap-branch-2: #777194;
-}
-
 .mindmap-canvas {
   position: relative;
   flex: 1;
@@ -20,66 +14,61 @@
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  background-image: radial-gradient(#cfcbb8 0.8px, transparent 0.8px);
-  background-position: 10px 10px;
-  background-size: 22px 22px;
 }
 
 .mindmap-surface[data-panning="true"] { cursor: grabbing; }
 .mindmap-stage { position: absolute; top: 0; left: 0; transform-origin: top left; }
 .mindmap-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.mindmap-edges path { fill: none; stroke: var(--branch-line); stroke-width: 2; }
-.mindmap-edges [data-branch="0"], .mindmap-node[data-branch="0"] { --branch-line: var(--mindmap-branch-0); --branch-tint: #e6ebdc; }
-.mindmap-edges [data-branch="1"], .mindmap-node[data-branch="1"] { --branch-line: var(--mindmap-branch-1); --branch-tint: #f1e4d8; }
-.mindmap-edges [data-branch="2"], .mindmap-node[data-branch="2"] { --branch-line: var(--mindmap-branch-2); --branch-tint: #e9e8ef; }
-
+.mindmap-edges path { fill: none; stroke-linecap: round; }
 .mindmap-node {
   box-sizing: border-box;
   position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 13px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--card);
+  display: block;
+  width: max-content;
+  min-width: 32px;
+  max-width: 310px;
+  padding: 4px 7px 6px;
+  border: 0;
+  background: transparent;
   color: var(--foreground);
-  text-align: left;
-  font: 550 14px/1.25 var(--app-font);
-  box-shadow: 0 2px 3px #312d2010;
+  text-align: start;
+  font: 450 15px/21px var(--app-font);
   cursor: pointer;
 }
-
 .mindmap-node[data-root="true"] {
-  font-weight: 700;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
+  max-width: 360px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border);
+  text-align: center;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 29px;
 }
-
-.mindmap-node[data-selected="true"] {
-  outline: 2px solid var(--success);
-  outline-offset: 3px;
-}
-
-.mindmap-node:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.mindmap-node:not([data-root="true"]):hover { background: var(--branch-tint); }
-.mindmap-node-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--branch-line); }
-.mindmap-node[data-root="true"] .mindmap-node-dot { background: #d5bb7a; }
-.mindmap-node-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mindmap-node input {
-  min-width: 0;
+.mindmap-node-title { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mindmap-node[data-selected="true"] .mindmap-node-title,
+.mindmap-node:hover .mindmap-node-title { color: var(--primary); text-decoration: underline dotted; text-underline-offset: 3px; }
+.mindmap-node:focus-visible { outline: 2px dashed var(--ring); outline-offset: 2px; }
+form.mindmap-node .mindmap-node-title { visibility: hidden; }
+.mindmap-node textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
+  box-sizing: border-box;
+  resize: none;
+  padding: inherit;
   border: 0;
-  box-shadow: none;
+  border-radius: inherit;
   outline: none;
+  color: inherit;
+  background: var(--card);
+  font: inherit;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.mindmap-node:focus-within { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .mindmap-zoom {
   position: absolute;
@@ -112,8 +101,8 @@
   color: var(--primary-foreground);
   box-shadow: 0 3px 7px #27261f30;
   font: 650 12px/1.25 var(--app-font);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .mindmap-drag-preview[data-invalid="true"] { background: var(--destructive); }

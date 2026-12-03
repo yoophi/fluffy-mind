@@ -81,7 +81,6 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
                 {editor.layout.nodes.map((node) => (
                   <li key={node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
                     <Button type="button" variant="ghost" disabled={editor.pending} aria-pressed={node.id === editor.selected.id} data-branch={node.branch} title={node.title} onClick={() => editor.select(node.id)} onDoubleClick={() => editor.edit(node.id)}>
-                      <span className="editor-outline-dot" />
                       <span className="editor-outline-label">{node.title}</span>
                     </Button>
                   </li>

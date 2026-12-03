@@ -79,7 +79,7 @@ mod tests {
 
         save_document(&store, &document).unwrap();
         assert_eq!(open_document(&store).unwrap(), document);
-        document.nodes[1].title = "Updated node".to_owned();
+        document.nodes[1].title = "첫 번째 줄\n두 번째 줄".to_owned();
         save_document(&store, &document).unwrap();
         assert_eq!(open_document(&store).unwrap(), document);
         assert_eq!(directory.path().read_dir().unwrap().count(), 1);

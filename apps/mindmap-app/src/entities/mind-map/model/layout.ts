@@ -1,11 +1,11 @@
 import { indexNodes, maxDepth, type BranchSide, type MapNode, type MindMap } from "./document";
 
-export const nodeWidth = 174;
-export const nodeHeight = 56;
-const column = 218;
-const row = 76;
+export type NodeSize = { width: number; height: number };
+const defaultSize = { width: 100, height: 32 };
+const branchGap = 42;
+const siblingGap = 14;
 
-export type PlacedNode = MapNode & {
+export type PlacedNode = MapNode & NodeSize & {
   depth: number;
   subtreeDepth: number;
   branch: number;
@@ -23,47 +23,47 @@ export type MapLayout = {
   height: number;
 };
 
-export function layoutMap(map: MindMap): MapLayout {
+export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>): MapLayout {
   const { byId, children } = indexNodes(map);
-  const root: PlacedNode = { ...byId.get(map.rootId)!, depth: 0, subtreeDepth: 0, branch: 0, direction: "right", x: 0, y: 0 };
-  const placed = [root];
-  const rows = { left: 0, right: 0 };
+  const nodes: PlacedNode[] = [];
+  const subtreeHeights = new Map<string, number>();
 
-  function place(node: MapNode, depth: number, branch: number, direction: BranchSide) {
-    const item = { ...node, depth, subtreeDepth: 0, branch, direction, x: depth * column * (direction === "left" ? -1 : 1), y: 0 };
-    placed.push(item);
-    const childNodes = children.get(node.id) ?? [];
-    if (childNodes.length === 0) {
-      item.y = rows[direction]++ * row;
-    } else {
-      const positions = childNodes.map((child) => place(child, depth + 1, branch, direction));
-      item.subtreeDepth = 1 + Math.max(...positions.map((child) => child.subtreeDepth));
-      item.y = (positions[0].y + positions[positions.length - 1].y) / 2;
-    }
+  function build(node: MapNode, depth: number, branch: number, direction: BranchSide): PlacedNode {
+    const item = { ...node, ...(sizes?.get(node.id) ?? defaultSize), depth, branch, direction, subtreeDepth: 0, x: 0, y: 0 };
+    nodes.push(item);
+    let childrenHeight = 0;
+    (children.get(node.id) ?? []).forEach((child, index) => {
+      const sub = build(child, depth + 1, depth === 0 ? index : branch, depth === 0 ? child.side ?? "right" : direction);
+      item.subtreeDepth = Math.max(item.subtreeDepth, sub.subtreeDepth + 1);
+      childrenHeight += subtreeHeights.get(child.id)! + (index ? siblingGap : 0);
+    });
+    subtreeHeights.set(node.id, Math.max(item.height, childrenHeight));
     return item;
   }
 
-  (children.get(root.id) ?? []).forEach((child, index) =>
-    place(child, 1, index % 3, child.side ?? "right"),
-  );
-
-  let minX = 0, maxX = 0, minY = 0, maxY = 0;
-  for (const node of placed.slice(1)) {
-    node.y -= (rows[node.direction] - 1) * row / 2;
-    minX = Math.min(minX, node.x);
-    maxX = Math.max(maxX, node.x);
-    minY = Math.min(minY, node.y);
-    maxY = Math.max(maxY, node.y);
+  const root = build(byId.get(map.rootId)!, 0, 0, "right");
+  const placed = new Map(nodes.map(node => [node.id, node]));
+  function position(parent: PlacedNode, group: MapNode[], direction: BranchSide) {
+    const height = group.reduce((sum, child) => sum + subtreeHeights.get(child.id)! + siblingGap, -siblingGap);
+    let top = parent.y + (parent.height - height) / 2;
+    for (const child of group) {
+      const node = placed.get(child.id)!;
+      const span = subtreeHeights.get(node.id)!;
+      node.x = direction === "right" ? parent.x + parent.width + branchGap : parent.x - node.width - branchGap;
+      node.y = top + (span - node.height) / 2;
+      position(node, children.get(node.id) ?? [], direction);
+      top += span + siblingGap;
+    }
   }
-
-  return {
-    nodes: placed,
-    byId: new Map(placed.map((node) => [node.id, node])),
-    minX,
-    minY,
-    width: maxX - minX + nodeWidth,
-    height: maxY - minY + nodeHeight,
-  };
+  const branches = children.get(root.id) ?? [];
+  for (const side of ["left", "right"] as const) {
+    position(root, branches.filter(node => (node.side ?? "right") === side), side);
+  }
+  const minX = Math.min(...nodes.map(n => n.x));
+  const minY = Math.min(...nodes.map(n => n.y));
+  return { nodes, byId: placed, minX, minY,
+    width: Math.max(...nodes.map(n => n.x + n.width)) - minX,
+    height: Math.max(...nodes.map(n => n.y + n.height)) - minY };
 }
 
 export function canMoveTo(layout: MapLayout, node: PlacedNode, parent: PlacedNode) {

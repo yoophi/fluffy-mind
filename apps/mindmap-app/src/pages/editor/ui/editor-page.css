@@ -23,10 +23,9 @@
 .editor-document-bar { min-height: 58px; background: var(--card); }
 .editor-document-title { min-width: 0; }
 .editor-document-title h1, .editor-document-title p {
-  overflow: hidden;
   margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .editor-document-title h1 { font-size: 17px; font-weight: 650; }
 .editor-document-title p { color: var(--muted-foreground); font-size: 12px; }
@@ -57,7 +56,5 @@
 .editor-outline li { margin: 2px 0; }
 .editor-outline button { justify-content: flex-start; width: 100%; padding-inline: 8px; }
 .editor-outline button[aria-pressed="true"] { color: var(--foreground); background: var(--selection); font-weight: 650; }
-.editor-outline-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--mindmap-branch-0); }
-.editor-outline [data-branch="1"] .editor-outline-dot { background: var(--mindmap-branch-1); }
-.editor-outline [data-branch="2"] .editor-outline-dot { background: var(--mindmap-branch-2); }
-.editor-outline-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.editor-outline button { height: auto; min-height: 32px; white-space: normal; }
+.editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
