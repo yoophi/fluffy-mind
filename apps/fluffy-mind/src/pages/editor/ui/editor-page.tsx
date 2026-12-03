@@ -149,6 +149,8 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onSelect={id => {
                       if (id !== editor.selected.id) { editor.commitNote(); setNotePanel(null); }
                       editor.select(id);
+                      // Hand keyboard control to the outline row; canvas topics have no key handling.
+                      document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
                     }}
                     onEdit={editor.edit}
                     onRename={editor.rename}
