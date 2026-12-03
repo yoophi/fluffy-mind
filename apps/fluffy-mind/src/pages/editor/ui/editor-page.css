@@ -56,6 +56,8 @@
 .editor-outline li { margin: 2px 0; }
 .editor-outline li > button:first-child { justify-content: flex-start; width: 100%; padding-inline: 8px; }
 .editor-outline button[aria-pressed="true"] { color: var(--foreground); background: var(--selection); font-weight: 650; }
+/* Rows are focused from a mouse click, which WebKit does not count as :focus-visible. */
+.editor-outline li > button:first-child:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .editor-outline button { height: auto; min-height: 32px; white-space: normal; }
 .outline-title-input { width: 100%; min-height: 32px; padding: 4px 30px 4px 8px; border: 1px solid var(--ring); border-radius: 5px; background: var(--card); font: inherit; }
 .editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }

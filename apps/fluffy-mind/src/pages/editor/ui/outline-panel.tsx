@@ -156,6 +156,8 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
         if (!p || p.pointerId !== event.pointerId) return;
         const drop = suppressClick.current && dropAt(event.currentTarget, layout, p.id, event.clientX, event.clientY);
         cancel();
+        // A jittery click that crossed the drag threshold but dropped nowhere stays a click.
+        suppressClick.current = Boolean(drop && drop.parentId);
         if (drop && drop.parentId) move(p.id, drop.parentId, drop.side!, drop.beforeId ?? null);
       }}>
       {layout.nodes.map((node, index) => <li key={node.id} data-row-id={node.id}
@@ -185,7 +187,12 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
               startY: event.clientY, x: event.clientX, y: event.clientY };
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
-          onClick={event => { if (!event.detail || !suppressClick.current) select(node.id); }}
+          onClick={event => {
+            if (event.detail && suppressClick.current) return;
+            // WebKit doesn't focus a button on mouse click. Keep row shortcuts active.
+            event.currentTarget.focus({ preventScroll: true });
+            select(node.id);
+          }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
           <span className="editor-outline-label">{node.title}</span>
         </Button>}
