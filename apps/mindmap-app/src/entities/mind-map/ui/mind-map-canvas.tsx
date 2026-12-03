@@ -1,3 +1,5 @@
+import { Button } from "@yoophi/ui/components/button";
+import { Input } from "@yoophi/ui/components/input";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { BranchSide } from "../model/document";
@@ -243,7 +245,7 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
                 event.preventDefault();
                 onRename(node.id, String(new FormData(event.currentTarget).get("title") ?? ""));
               }}>
-                <input
+                <Input
                   autoFocus
                   aria-label="Topic title"
                   name="title"
@@ -293,10 +295,10 @@ export function MindMapCanvas({ layout, selectedId, editingId, disabled, onSelec
       </div>
       <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>
       <div className="mindmap-zoom" role="group" aria-label="Canvas zoom">
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></button>
-        <button type="button" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => setView(null)}><Maximize size={15} /></button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
+        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => setView(null)}><Maximize size={15} /></Button>
       </div>
     </section>
   );
