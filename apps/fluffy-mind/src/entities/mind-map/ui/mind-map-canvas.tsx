@@ -1,7 +1,7 @@
 import { Button } from "@yoophi/ui/components/button";
 import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
-import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
 import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
@@ -151,9 +151,14 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
     flushSync(() => onSelect(nextId, "mind_map"));
     focusTopic(nextId);
   }
-  // While typing a title, Up/Down/Tab save it and then act; Left/Right keep moving the caret.
-  const commitsTitle = (event: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean }) =>
-    !tree && ["ArrowUp", "ArrowDown", "Tab"].includes(event.key) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+  // While typing a title, Up/Down/Tab save it and then act; Left/Right do so only once the caret can't move further.
+  function commitsTitle(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (tree || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
+    const { selectionStart, selectionEnd, value } = event.currentTarget;
+    if (event.key === "ArrowLeft") return selectionStart === 0 && selectionEnd === 0;
+    if (event.key === "ArrowRight") return selectionStart === value.length && selectionEnd === value.length;
+    return ["ArrowUp", "ArrowDown", "Tab"].includes(event.key);
+  }
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
   const [size, setSize] = useState<Size>({ width: 800, height: 560 });
