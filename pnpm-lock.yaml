@@ -8,7 +8,7 @@ importers:
 
   .: {}
 
-  apps/mindmap-app:
+  apps/fluffy-mind:
     dependencies:
       '@codemirror/lang-markdown':
         specifier: ^6.5.3

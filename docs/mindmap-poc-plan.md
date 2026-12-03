@@ -10,7 +10,7 @@
 
 ## 구조
 
-- 독립 Git 저장소 안에 pnpm 모노레포를 구성한다. `apps/mindmap-app`과 Tauri 크레이트를 각각 pnpm 및 루트 Cargo 워크스페이스에 등록한다.
+- 독립 Git 저장소 안에 pnpm 모노레포를 구성한다. `apps/fluffy-mind`과 Tauri 크레이트를 각각 pnpm 및 루트 Cargo 워크스페이스에 등록한다.
 - React는 Feature-Sliced Design으로 구성한다. `app`은 앱을 연결하고, `pages/editor`는 화면을 구성하며, `features/edit-map`은 편집 상태와 동작을 조정한다. `entities/mind-map`은 문서 모델과 배치, 문서 저장 어댑터를 제공한다.
 - Rust는 `domain`에 문서 모델과 유효성 검사를, `application`에 문서 포트와 열기·저장 유스케이스를, `infrastructure`에 JSON 파일 어댑터를 둔다. `inbound`는 Tauri 명령과 네이티브 파일 대화상자를 담당한다.
 - 문서는 루트 ID와 부모 ID를 가진 순서 있는 노드 목록과 선택적 루트 가지 방향을 저장한다. 방향이 없는 기존 문서는 오른쪽으로 배치한다. 중복 ID, 고아 노드, 순환과 지원하지 않는 버전을 거부한다. 같은 디렉터리의 임시 파일에 저장하고 원자적으로 교체한다.
