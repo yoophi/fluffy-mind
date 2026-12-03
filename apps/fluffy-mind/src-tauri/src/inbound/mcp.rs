@@ -53,14 +53,19 @@ pub struct InitialMap {
     view: CanvasView,
 }
 
+/// Pending editor replies keyed by (window label, request ID).
+type Replies = HashMap<(String, u64), oneshot::Sender<Result<Value, String>>>;
+
+/// MCP server state: documents waiting for new windows and editor requests awaiting replies.
 #[derive(Default)]
-pub struct InitialMaps {
-    next_id: AtomicU64,
-    replies: Mutex<HashMap<(String, u64), oneshot::Sender<Result<Value, String>>>>,
+pub struct McpState {
+    next_window: AtomicU64,
+    next_request: AtomicU64,
+    replies: Mutex<Replies>,
     documents: Mutex<HashMap<String, InitialMap>>,
 }
 
-impl InitialMaps {
+impl McpState {
     pub fn take(&self, window: &str) -> Option<InitialMap> {
         self.documents.lock().unwrap().remove(window)
     }
@@ -68,12 +73,12 @@ impl InitialMaps {
 
 #[tauri::command]
 pub fn take_initial_mind_map(window: WebviewWindow) -> Option<InitialMap> {
-    window.state::<InitialMaps>().take(window.label())
+    window.state::<McpState>().take(window.label())
 }
 
 #[tauri::command]
 pub fn finish_editor_request(window: WebviewWindow, id: u64, result: Value, error: Option<String>) {
-    let state = window.state::<InitialMaps>();
+    let state = window.state::<McpState>();
     if let Some(reply) = state
         .replies
         .lock()
@@ -145,8 +150,8 @@ impl FluffyMindServer {
         if self.app.get_webview_window(label).is_none() {
             return Err(failure("Unknown window ID."));
         }
-        let state = self.app.state::<InitialMaps>();
-        let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+        let state = self.app.state::<McpState>();
+        let id = state.next_request.fetch_add(1, Ordering::Relaxed);
         let (send, recv) = oneshot::channel();
         let key = (label.to_owned(), id);
         state.replies.lock().unwrap().insert(key.clone(), send);
@@ -318,8 +323,8 @@ impl FluffyMindServer {
 }
 
 fn open_map_window(app: &AppHandle, map: &MindMap, view: CanvasView) -> tauri::Result<CreatedMap> {
-    let initial = app.state::<InitialMaps>();
-    let id = initial.next_id.fetch_add(1, Ordering::Relaxed);
+    let initial = app.state::<McpState>();
+    let id = initial.next_window.fetch_add(1, Ordering::Relaxed);
     let window_id = format!("mind-map-{id}");
     let mut config = app.config().app.windows[0].clone();
     config.label = window_id.clone();

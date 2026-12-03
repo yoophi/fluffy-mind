@@ -71,7 +71,7 @@ fn main() {
             }
         })
         .plugin(tauri_plugin_dialog::init())
-        .manage(mcp::InitialMaps::default())
+        .manage(mcp::McpState::default())
         .setup(|app| {
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-mind MCP server: {error}");
@@ -80,7 +80,7 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed) {
-                window.state::<mcp::InitialMaps>().take(window.label());
+                window.state::<mcp::McpState>().take(window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
