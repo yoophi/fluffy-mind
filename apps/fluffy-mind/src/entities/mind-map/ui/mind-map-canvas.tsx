@@ -395,9 +395,30 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                     onSelect(node.id, tree ? "node_graph" : "mind_map");
                   }}
                   onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      return onEdit(node.id);
+                    }
+                    if (tree || !event.key.startsWith("Arrow")) return;
                     event.preventDefault();
-                    onEdit(node.id);
+                    event.stopPropagation();
+                    const byY = (items: PlacedNode[]) => items.sort((a, b) => a.y - b.y);
+                    let next: PlacedNode | undefined;
+                    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                      const siblings = byY(layout.nodes.filter(item => item.parentId === node.parentId && item.direction === node.direction));
+                      next = siblings[siblings.indexOf(node) + (event.key === "ArrowUp" ? -1 : 1)];
+                    } else {
+                      // Arrows follow the screen: outward opens the first child, inward goes to the parent.
+                      const side: BranchSide = event.key === "ArrowRight" ? "right" : "left";
+                      next = node.parentId === null || node.direction === side
+                        ? byY(layout.nodes.filter(item => item.parentId === node.id && item.direction === side))[0]
+                        : layout.byId.get(node.parentId);
+                    }
+                    if (!next) return;
+                    onSelect(next.id, "mind_map");
+                    event.currentTarget.closest("[data-node-tree]")
+                      ?.querySelector<HTMLElement>(`.mindmap-topic-select[data-node-id="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
                   }}
                   onDoubleClick={() => {
                     if (!ignorePointerClick.current) onEdit(node.id);
