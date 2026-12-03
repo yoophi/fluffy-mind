@@ -3,8 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  canMoveTo, demoMap, layoutMap, maxDepth, maxNodes, maxTitleLength,
-  newMap, openDocument, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type MindMap,
+  demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
+  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorRequest = {
@@ -107,14 +107,7 @@ export function useEditor(initialMap: MindMap | null = null) {
         await exportMarkdown(source.filename, source.text);
         return;
       }
-      const tree = layoutMap(snapshot.current.map);
-      const lines = tree.nodes.map(node => {
-        const indent = "  ".repeat(Math.max(0, node.depth - 1));
-        const title = node.title.replace(/[\\`*_{}\[\]<>#!|~]/g, "\\$&");
-        if (!node.depth) return "# " + title.replace(/\n/g, " ") + "\n";
-        return indent + "- " + title.replace(/\n/g, "  \n" + indent + "  ");
-      });
-      await exportMarkdown("Mind map.md", lines.join("\n") + "\n");
+      await exportMarkdown("Mind map.md", toMarkdownOutline(snapshot.current.map));
     });
   }
 
@@ -217,63 +210,27 @@ export function useEditor(initialMap: MindMap | null = null) {
     }
   }
 
-  function move(id: string, { parentId, side, beforeId }: MoveTarget, surface: EditSurface = "canvas") {
+  function move(id: string, target: MoveTarget, surface: EditSurface = "canvas") {
     if (busy.current) return;
-    const node = layout.byId.get(id);
-    const parent = layout.byId.get(parentId);
-    if (!node || !parent || !canMoveTo(layout, node, parent)) return;
-
-    const rootBranch = parentId === map.rootId;
-    const direction = rootBranch ? side : parent.direction;
-    const siblings = layout.nodes.filter((candidate) =>
-      candidate.parentId === parentId && (surface === "outline" || candidate.direction === direction),
-    );
-    const currentIndex = siblings.findIndex((candidate) => candidate.id === id);
-    if (currentIndex >= 0 && node.direction === direction && (siblings[currentIndex + 1]?.id ?? null) === beforeId) return;
-
-    const nodes = map.nodes.filter((candidate) => candidate.id !== id);
-    const lastSibling = siblings.filter((candidate) => candidate.id !== id).pop();
-    const insertAt = beforeId !== null
-      ? nodes.findIndex((candidate) => candidate.id === beforeId)
-      : lastSibling ? nodes.findIndex((candidate) => candidate.id === lastSibling.id) + 1 : nodes.length;
-    if (insertAt < 0) return;
-
-    nodes.splice(insertAt, 0, {
-      id,
-      parentId,
-      title: node.title,
-      note: node.note,
-      color: node.color,
-      side: rootBranch && direction === "left" ? "left" : undefined,
-    });
-    setMap({ ...map, nodes });
+    const moved = moveNode(map, layout, id, target, surface === "outline");
+    if (!moved) return;
+    setMap(moved);
     setSelected(id);
   }
 
   function insert(sibling: boolean, surface: EditSurface = "canvas") {
-    if (busy.current || map.nodes.length >= maxNodes) return;
-    const parent = sibling ? selected.parentId : selected.id;
-    if (parent === null || (!sibling && selected.depth >= maxDepth)) return;
+    if (busy.current) return;
     const id = crypto.randomUUID();
-    const nodes = [...map.nodes];
-    // Siblings follow array order: a new sibling goes right below the selection, a new child last.
-    nodes.splice(sibling ? nodes.findIndex(node => node.id === selected.id) + 1 : nodes.length, 0, {
-      id,
-      parentId: parent,
-      title: "New topic",
-      side: sibling && parent === map.rootId && selected.direction === "left" ? "left" : undefined,
-    });
-    setMap({ ...map, nodes });
+    const inserted = insertNode(map, selected, sibling, id);
+    if (!inserted) return;
+    setMap(inserted);
     setSelected(id);
     setEditing({ id, surface });
   }
 
   async function remove() {
     if (busy.current || selected.parentId === null) return;
-    const removed = new Set<string>([selected.id]);
-    for (const node of layout.nodes) {
-      if (node.parentId !== null && removed.has(node.parentId)) removed.add(node.id);
-    }
+    const removed = subtreeIds(layout, selected.id);
     if (removed.size > 1) {
       const descendants = removed.size - 1;
       const ok = isTauri()
@@ -282,7 +239,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       if (!ok || busy.current) return;
     }
     // Functional update: an MCP edit may have landed while the dialog was open.
-    setMap(current => ({ ...current, nodes: current.nodes.filter((node) => !removed.has(node.id)) }));
+    setMap(current => removeNodes(current, removed));
     setSelected(selected.parentId);
     setEditing(null);
   }
