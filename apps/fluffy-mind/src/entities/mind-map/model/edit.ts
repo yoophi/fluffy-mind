@@ -66,11 +66,16 @@ export function removeNodes(map: MindMap, ids: Set<string>): MindMap {
   return { ...map, nodes: map.nodes.filter(node => !ids.has(node.id)) };
 }
 
+function escapeMarkdownTitle(title: string) {
+  // CommonMark lets us escape every ASCII punctuation character, including list markers and entities.
+  return title.replace(/[!-/:-@\x5b-\x60{-~]/g, "\\$&");
+}
+
 /** The map as a Markdown outline: the root as a heading, every other topic as a nested list item. */
 export function toMarkdownOutline(map: MindMap) {
   const lines = layoutMap(map).nodes.map(node => {
     const indent = "  ".repeat(Math.max(0, node.depth - 1));
-    const title = node.title.replace(/[\\`*_{}\[\]<>#!|~]/g, "\\$&");
+    const title = escapeMarkdownTitle(node.title);
     if (!node.depth) return "# " + title.replace(/\n/g, " ") + "\n";
     return indent + "- " + title.replace(/\n/g, "  \n" + indent + "  ");
   });
