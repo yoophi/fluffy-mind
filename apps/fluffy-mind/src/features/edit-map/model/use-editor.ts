@@ -252,15 +252,15 @@ export function useEditor(initialMap: MindMap | null = null) {
     const parent = sibling ? selected.parentId : selected.id;
     if (parent === null || (!sibling && selected.depth >= maxDepth)) return;
     const id = crypto.randomUUID();
-    setMap({
-      ...map,
-      nodes: [...map.nodes, {
-        id,
-        parentId: parent,
-        title: "New topic",
-        side: sibling && parent === map.rootId && selected.direction === "left" ? "left" : undefined,
-      }],
+    const nodes = [...map.nodes];
+    // Siblings follow array order: a new sibling goes right below the selection, a new child last.
+    nodes.splice(sibling ? nodes.findIndex(node => node.id === selected.id) + 1 : nodes.length, 0, {
+      id,
+      parentId: parent,
+      title: "New topic",
+      side: sibling && parent === map.rootId && selected.direction === "left" ? "left" : undefined,
     });
+    setMap({ ...map, nodes });
     setSelected(id);
     setEditing({ id, surface: "canvas" });
   }
