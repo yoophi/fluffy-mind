@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   canMoveTo, demoMap, layoutMap, maxDepth, maxNodes, maxTitleLength,
-  newMap, openDocument, saveDocument, type BranchSide, type MindMap,
+  newMap, openDocument, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type BranchSide, type MindMap,
 } from "../../../entities/mind-map";
 
 export function useEditor(initialMap: MindMap | null = null) {
@@ -21,6 +21,9 @@ export function useEditor(initialMap: MindMap | null = null) {
   const [path, setPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [openedFile, setOpenedFile] = useState<OpenedDocument | null>(null);
+  const [openGeneration, setOpenGeneration] = useState(0);
+  const canvasSnapshot = useRef<SavedLayout | null>(null);
   const busy = useRef(false);
   const layout = useMemo(() => layoutMap(map), [map]);
   const selected = layout.byId.get(selectedId) ?? layout.nodes[0];
@@ -30,7 +33,18 @@ export function useEditor(initialMap: MindMap | null = null) {
 
   async function saveCurrent() {
     const { map, path } = snapshot.current;
-    const savedPath = await saveDocument(map, path);
+    await document.fonts.ready;
+    // Background windows may not paint during multi-window quit.
+    if (document.visibilityState === "visible") {
+      await new Promise<void>(resolve => {
+        const fallback = window.setTimeout(resolve, 100);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.clearTimeout(fallback);
+          resolve();
+        }));
+      });
+    }
+    const savedPath = await saveDocument(map, path, canvasSnapshot.current, openedFile?.sourceMarkdown ?? null);
     if (savedPath === null) return false;
     setPath(savedPath);
     setSavedMap(map);
@@ -48,7 +62,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     void runFileAction(async () => {
       if (!(await mayLeave())) return;
       const opened = await openDocument();
-      if (opened) replaceMap(opened.document, opened.path);
+      if (opened) replaceMap(opened);
     });
   }
 
@@ -56,8 +70,27 @@ export function useEditor(initialMap: MindMap | null = null) {
     void runFileAction(async () => { await saveCurrent(); });
   }
 
-  const commands = useRef({ open, save, close });
-  commands.current = { open, save, close };
+  function exportFile(original: boolean) {
+    void runFileAction(async () => {
+      if (original) {
+        const source = openedFile?.sourceMarkdown;
+        if (!source) throw new Error("This document has no imported Markdown source.");
+        await exportMarkdown(source.filename, source.text);
+        return;
+      }
+      const tree = layoutMap(snapshot.current.map);
+      const lines = tree.nodes.map(node => {
+        const indent = "  ".repeat(Math.max(0, node.depth - 1));
+        const title = node.title.replace(/[\\`*_{}\[\]<>#!|~]/g, "\\$&");
+        if (!node.depth) return "# " + title.replace(/\n/g, " ") + "\n";
+        return indent + "- " + title.replace(/\n/g, "  \n" + indent + "  ");
+      });
+      await exportMarkdown("Mind map.md", lines.join("\n") + "\n");
+    });
+  }
+
+  const commands = useRef({ open, save, close, exportFile });
+  commands.current = { open, save, close, exportFile };
 
   function close() {
     void runFileAction(async () => {
@@ -76,6 +109,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       win.listen<string>("document-action", ({ payload }) => {
         if (payload === "open-document") commands.current.open();
         if (payload === "save-document") commands.current.save();
+        if (payload === "export-map" || payload === "export-original") commands.current.exportFile(payload === "export-original");
       }),
     ];
     for (const listener of listeners) void listener.catch((cause) => setError(String(cause)));
@@ -84,9 +118,25 @@ export function useEditor(initialMap: MindMap | null = null) {
     };
   }, []);
 
-  function replaceMap(document: MindMap, filePath: string | null) {
+  const hasOriginal = !!openedFile?.sourceMarkdown;
+  useEffect(() => {
+    if (!isTauri()) return;
+    function updateMenu() {
+      void invoke("set_original_export_available", { available: hasOriginal })
+        .catch((cause: unknown) => setError(String(cause)));
+    }
+    updateMenu();
+    window.addEventListener("focus", updateMenu);
+    return () => window.removeEventListener("focus", updateMenu);
+  }, [hasOriginal]);
+
+  function replaceMap(opened: OpenedDocument) {
+    const { document, path: filePath } = opened;
+    setOpenedFile(opened);
+    setOpenGeneration(value => value + 1);
+    canvasSnapshot.current = null;
     setMap(document);
-    setSavedMap(document);
+    setSavedMap(/\.(md|markdown)$/i.test(filePath) ? null : document);
     setPath(filePath);
     setSelected(document.rootId);
     setEditing(null);
@@ -183,7 +233,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
-    map, layout, selected, editingId, path, dirty, pending, error,
+    openGeneration, openedFile, canvasSnapshot, map, layout, selected, editingId, path, dirty, pending, error,
     select: setSelected,
     edit: (id: string) => { setSelected(id); setEditing(id); },
     cancelEdit: () => setEditing(null),

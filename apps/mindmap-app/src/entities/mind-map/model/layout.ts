@@ -1,3 +1,4 @@
+import type { SavedLayout } from "../api/documents";
 import { indexNodes, maxDepth, type BranchSide, type MapNode, type MindMap } from "./document";
 
 export type NodeSize = { width: number; height: number };
@@ -23,7 +24,7 @@ export type MapLayout = {
   height: number;
 };
 
-export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>): MapLayout {
+export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>, saved?: SavedLayout | null, original?: MapLayout): MapLayout {
   const { byId, children } = indexNodes(map);
   const nodes: PlacedNode[] = [];
   const subtreeHeights = new Map<string, number>();
@@ -58,6 +59,36 @@ export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>): 
   const branches = children.get(root.id) ?? [];
   for (const side of ["left", "right"] as const) {
     position(root, branches.filter(node => (node.side ?? "right") === side), side);
+  }
+  if (saved?.engine === "branch-underline-v1" && saved.boxes) {
+    // A side is a separate subtree of the root. Keep its saved positions when its
+    // measured labels still fit. Otherwise keep the collision-free automatic layout.
+    for (const side of ["left", "right"] as const) {
+      const group = nodes.filter(node => node.depth > 0 && node.direction === side);
+      const previous = original?.nodes.filter(node => node.depth > 0 && node.direction === side);
+      if (previous && (previous.length !== group.length || group.some((node, i) =>
+        node.id !== previous[i].id || node.parentId !== previous[i].parentId || node.title !== previous[i].title))) continue;
+      const rootBox = saved.boxes[root.id];
+      if (!rootBox || !Number.isFinite(rootBox.x) || !Number.isFinite(rootBox.y)) continue;
+      const compatible = [root, ...group].every(node => {
+        const box = saved.boxes[node.id];
+        return box && [box.x, box.y, box.width, box.height].every(Number.isFinite)
+          && box.width > 0 && box.height > 0 && Math.abs(box.x) < 1e8 && Math.abs(box.y) < 1e8
+          && Math.abs(node.width - box.width) <= 1 && Math.abs(node.height - box.height) <= 1;
+      });
+      if (!compatible) continue;
+      const rects = [root, ...group].map(node => saved.boxes[node.id]);
+      const overlaps = rects.some((a, index) => rects.slice(index + 1).some(b =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
+      if (overlaps || group.some(node => {
+        const box = saved.boxes[node.id];
+        return side === "left" ? box.x + box.width > rootBox.x : box.x < rootBox.x + rootBox.width;
+      })) continue;
+      for (const node of group) {
+        node.x = saved.boxes[node.id].x - rootBox.x;
+        node.y = saved.boxes[node.id].y - rootBox.y;
+      }
+    }
   }
   const minX = Math.min(...nodes.map(n => n.x));
   const minY = Math.min(...nodes.map(n => n.y));

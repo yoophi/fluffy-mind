@@ -98,7 +98,9 @@ export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null 
           contentClassName: "flex overflow-hidden p-0",
           content: (
             <MindMapCanvas
-              key={editor.map.rootId}
+              key={editor.openGeneration}
+              initialLayout={editor.openedFile?.layout}
+              snapshot={editor.canvasSnapshot}
               layout={editor.layout}
               selectedId={editor.selected.id}
               editingId={editor.editingId}

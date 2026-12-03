@@ -1,6 +1,7 @@
 import { Button } from "@yoophi/ui/components/button";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
 import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import "./mind-map-canvas.css";
@@ -16,6 +17,8 @@ type DropTarget =
 
 type Props = {
   layout: MapLayout;
+  initialLayout?: SavedLayout | null;
+  snapshot?: { current: SavedLayout | null };
   selectedId: string;
   editingId: string | null;
   disabled?: boolean;
@@ -36,13 +39,14 @@ function fit(size: Size, layout: MapLayout): View {
   };
 }
 
-export function MindMapCanvas({ layout: source, selectedId, editingId, disabled, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
+export function MindMapCanvas({ layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
+  const originalTree = useRef(source);
   const layout = useMemo(() => layoutMap({
     version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
-  }, sizes), [source, sizes]);
+  }, sizes, initialLayout, originalTree.current), [source, sizes, initialLayout]);
   const [draft, setDraft] = useState<string | null>(null);
 
   useLayoutEffect(() => {
@@ -67,7 +71,23 @@ export function MindMapCanvas({ layout: source, selectedId, editingId, disabled,
   const [customView, setView] = useState<View | null>(null);
   const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{ title: string; id: string; x: number; y: number; target: DropTarget } | null>(null);
-  const view = customView ?? fit(size, layout);
+  const [restoreView, setRestoreView] = useState(true);
+  const viewport = restoreView && initialLayout?.engine === "branch-underline-v1" ? initialLayout.viewport : null;
+  const defaultView = viewport && [viewport.zoom, viewport.centerX, viewport.centerY].every(Number.isFinite)
+    && viewport.zoom > 0 && viewport.zoom <= 2
+    ? { scale: viewport.zoom, x: size.width / 2 - viewport.centerX * viewport.zoom, y: size.height / 2 - viewport.centerY * viewport.zoom }
+    : fit(size, layout);
+  const view = customView ?? defaultView;
+  const defaultViewRef = useRef(defaultView);
+  defaultViewRef.current = defaultView;
+  useLayoutEffect(() => {
+    if (!snapshot) return;
+    snapshot.current = {
+      engine: "branch-underline-v1",
+      boxes: Object.fromEntries(layout.nodes.map(({ id, x, y, width, height }) => [id, { x, y, width, height }])),
+      viewport: { centerX: (size.width / 2 - view.x) / view.scale, centerY: (size.height / 2 - view.y) / view.scale, zoom: view.scale },
+    };
+  }, [layout, size, view.x, view.y, view.scale, snapshot]);
 
   useEffect(() => {
     if (!area.current) return;
@@ -82,7 +102,7 @@ export function MindMapCanvas({ layout: source, selectedId, editingId, disabled,
 
   const zoomAt = useCallback((factor: number, x: number, y: number) => {
     setView((custom) => {
-      const current = custom ?? fit(size, layout);
+      const current = custom ?? defaultViewRef.current;
       const scale = Math.min(2, Math.max(Math.min(0.05, current.scale), current.scale * factor));
       return {
         scale,
@@ -103,7 +123,7 @@ export function MindMapCanvas({ layout: source, selectedId, editingId, disabled,
         zoomAt(Math.exp(-event.deltaY * multiplier * 0.006), event.clientX - bounds.left, event.clientY - bounds.top);
       } else {
         setView((custom) => {
-          const current = custom ?? fit(size, layout);
+          const current = custom ?? defaultViewRef.current;
           return {
             ...current,
             x: current.x - event.deltaX * multiplier,
@@ -328,7 +348,7 @@ export function MindMapCanvas({ layout: source, selectedId, editingId, disabled,
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => setView(null)}><Maximize size={15} /></Button>
+        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => { setRestoreView(false); setView(null); }}><Maximize size={15} /></Button>
       </div>
     </section>
   );
