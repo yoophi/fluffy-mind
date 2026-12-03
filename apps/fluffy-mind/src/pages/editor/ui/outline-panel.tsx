@@ -3,8 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, type MapLayout } from "../../../entities/mind-map/model/layout";
-import type { BranchSide, MapNode } from "../../../entities/mind-map/model/document";
+import { canMoveTo, type BranchSide, type MapLayout, type MapNode } from "../../../entities/mind-map";
 
 type Props = {
   layout: MapLayout;

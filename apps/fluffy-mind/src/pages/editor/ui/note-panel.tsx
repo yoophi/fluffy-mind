@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import NotePreview from "./note-preview";
 import { X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
-import type { MapNode } from "../../../entities/mind-map/model/document";
+import type { MapNode } from "../../../entities/mind-map";
 
 export type NoteMode = "view" | "edit";
 
