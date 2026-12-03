@@ -50,8 +50,10 @@
 .mindmap-node[data-selected="true"] .mindmap-node-title,
 .mindmap-node:hover .mindmap-node-title { color: var(--primary); text-decoration: underline dotted; text-underline-offset: 3px; }
 /* Topics are focused from a mouse click, which WebKit does not count as :focus-visible. */
-.mindmap-node:is(:focus-visible, :has(> .mindmap-topic-select:focus)) { outline: 2px dashed var(--ring); outline-offset: 2px; }
-form.mindmap-node .mindmap-node-title { visibility: hidden; }
+.mindmap-node:is(:focus-visible, :has(> .mindmap-topic-keys:focus)) { outline: 2px dashed var(--ring); outline-offset: 2px; }
+form.mindmap-node .mindmap-node-title, .mindmap-node[data-typing="true"] .mindmap-node-title { visibility: hidden; }
+/* Invisible key input over the selected topic; it becomes the title input once typing starts. */
+.mindmap-node .mindmap-topic-keys[data-key-proxy="idle"] { opacity: 0; pointer-events: none; }
 .mindmap-node textarea {
   position: absolute;
   inset: 0;

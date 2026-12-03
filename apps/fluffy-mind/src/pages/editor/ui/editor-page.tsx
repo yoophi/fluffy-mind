@@ -45,7 +45,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       if (!event.repeat && !editor.pending) editor.create();
       return;
     }
-    if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]"))) return;
+    if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea:not([data-key-proxy=idle]), [contenteditable]"))) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
     if (editor.pending) return;
 

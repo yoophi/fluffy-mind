@@ -108,9 +108,23 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
     return () => observer.disconnect();
   }, [source, editingId]);
 
-  // Topic whose edit started from a typed character, so the title starts empty.
-  const typedEdit = useRef<string | null>(null);
-  useLayoutEffect(() => { setDraft(null); if (!editingId) typedEdit.current = null; }, [editingId]);
+  useLayoutEffect(() => { setDraft(null); }, [editingId]);
+  // Topic being renamed by typing into its key input, which stays mounted so IME composition survives.
+  const [typing, setTyping] = useState<string | null>(null);
+  function focusTopic(id: string) {
+    stage.current?.querySelector<HTMLElement>(`.mindmap-node[data-node-id="${CSS.escape(id)}"] .mindmap-topic-keys`)?.focus({ preventScroll: true });
+  }
+  // When the focused key input unmounts with its topic (delete), follow the selection.
+  const keysFocused = useRef(false);
+  useLayoutEffect(() => {
+    if (!tree && keysFocused.current && document.activeElement === document.body) focusTopic(selectedId);
+  }, [selectedId, tree]);
+  function finishTyping(input: HTMLTextAreaElement, id: string, save: boolean) {
+    if (save) onRename(id, input.value);
+    input.value = "";
+    setTyping(null);
+    setDraft(null);
+  }
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
   const [size, setSize] = useState<Size>({ width: 800, height: 560 });
@@ -365,7 +379,7 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
               }}>
                 <span className="mindmap-node-title" aria-hidden="true">{(draft ?? node.title) + "\u200b"}</span>
                 <textarea autoFocus aria-label="Topic title" name="title"
-                  defaultValue={typedEdit.current === node.id ? "" : node.title}
+                  defaultValue={node.title}
                   onChange={event => setDraft(event.currentTarget.value)}
                   onFocus={event => event.currentTarget.select()}
                   onBlur={event => onRename(node.id, event.currentTarget.value)}
@@ -373,16 +387,15 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                     if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
                     event.preventDefault();
-                    const surface = event.currentTarget.closest("[data-node-tree]");
                     const form = event.currentTarget.form;
                     flushSync(() => { if (event.key === "Escape") onCancelEdit(); else form?.requestSubmit(); });
-                    surface?.querySelector<HTMLElement>(`.mindmap-topic-select[data-node-id="${CSS.escape(node.id)}"]`)?.focus();
+                    focusTopic(node.id);
                   }}
                 />
               </form>;
             }
             return (
-              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic">
+              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic" data-typing={typing === node.id}>
                 <button
                   type="button"
                   className="mindmap-topic-select"
@@ -393,28 +406,40 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                   title={node.title}
                   onClick={(event) => {
                     if (event.detail !== 0 && ignorePointerClick.current) return;
-                    // WebKit doesn't focus a button on mouse click; the mind map keeps keyboard focus on the topic.
-                    if (!tree) event.currentTarget.focus({ preventScroll: true });
-                    onSelect(node.id, tree ? "node_graph" : "mind_map");
+                    if (tree) return onSelect(node.id, "node_graph");
+                    flushSync(() => onSelect(node.id, "mind_map"));
+                    focusTopic(node.id);
+                  }}
+                  onDoubleClick={() => {
+                    if (!ignorePointerClick.current) onEdit(node.id);
+                  }}
+                >
+                  <span className="mindmap-node-title">{typing === node.id ? (draft ?? "") + "\u200b" : node.title}</span>
+                </button>
+                {!tree && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}
+                  data-key-proxy={typing === node.id ? "typing" : "idle"} disabled={disabled} rows={1}
+                  onInput={event => { setTyping(node.id); setDraft(event.currentTarget.value); }}
+                  onFocus={() => { keysFocused.current = true; }}
+                  onBlur={event => {
+                    if (event.relatedTarget) keysFocused.current = false;
+                    if (typing === node.id) finishTyping(event.currentTarget, node.id, true);
                   }}
                   onKeyDown={(event) => {
                     const native = event.nativeEvent;
-                    if (event.metaKey || event.ctrlKey || event.altKey) return;
-                    if (!tree && (event.key.length === 1 || native.keyCode === 229)) {
-                      // Mount and focus the title input during keydown so this keystroke (or IME composition) lands in it.
-                      typedEdit.current = node.id;
-                      flushSync(() => onEdit(node.id));
-                      return;
+                    if (native.isComposing || native.keyCode === 229) return;
+                    if (typing === node.id) {
+                      if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                      event.preventDefault();
+                      return finishTyping(event.currentTarget, node.id, event.key === "Enter");
                     }
-                    if (native.isComposing || event.shiftKey) return;
+                    // Idle: printable keys fall through as text and start typing; the rest navigate or create.
+                    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                     if (event.key === "Enter" || event.key === "Tab") {
                       event.preventDefault();
                       event.stopPropagation();
-                      if (tree) { if (event.key === "Enter") onEdit(node.id); }
-                      else onInsert?.(event.key === "Enter");
-                      return;
+                      return onInsert?.(event.key === "Enter");
                     }
-                    if (tree || !event.key.startsWith("Arrow")) return;
+                    if (!event.key.startsWith("Arrow")) return;
                     event.preventDefault();
                     event.stopPropagation();
                     const byY = (items: PlacedNode[]) => items.sort((a, b) => a.y - b.y);
@@ -430,16 +455,10 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                         : layout.byId.get(node.parentId);
                     }
                     if (!next) return;
-                    onSelect(next.id, "mind_map");
-                    event.currentTarget.closest("[data-node-tree]")
-                      ?.querySelector<HTMLElement>(`.mindmap-topic-select[data-node-id="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
-                  }}
-                  onDoubleClick={() => {
-                    if (!ignorePointerClick.current) onEdit(node.id);
-                  }}
-                >
-                  <span className="mindmap-node-title">{node.title}</span>
-                </button>
+                    const id = next.id;
+                    flushSync(() => onSelect(id, "mind_map"));
+                    focusTopic(id);
+                  }} />}
                 {node.note && <button className="canvas-note-icon" type="button"
                   aria-label={`노트 보기: ${node.title}`} disabled={disabled}
                   onClick={() => onOpenNote?.(node.id)}><NotebookText size={14} /></button>}
