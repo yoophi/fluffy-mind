@@ -30,6 +30,7 @@ type Props = {
   onOpenNote?: (id: string) => void;
   onSelect: (id: string, view: CanvasView) => void;
   onEdit: (id: string) => void;
+  onInsert?: (sibling: boolean) => void;
   onRename: (id: string, title: string) => void;
   onCancelEdit: () => void;
   onMove: (id: string, parentId: string, side: BranchSide, beforeId: string | null) => void;
@@ -69,7 +70,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   );
 }
 
-function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onRename, onCancelEdit, onMove }: Props & { tree: boolean }) {
+function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onInsert, onRename, onCancelEdit, onMove }: Props & { tree: boolean }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -107,7 +108,9 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
     return () => observer.disconnect();
   }, [source, editingId]);
 
-  useLayoutEffect(() => { setDraft(null); }, [editingId]);
+  // Topic whose edit started from a typed character, so the title starts empty.
+  const typedEdit = useRef<string | null>(null);
+  useLayoutEffect(() => { setDraft(null); if (!editingId) typedEdit.current = null; }, [editingId]);
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
   const [size, setSize] = useState<Size>({ width: 800, height: 560 });
@@ -362,7 +365,7 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
               }}>
                 <span className="mindmap-node-title" aria-hidden="true">{(draft ?? node.title) + "\u200b"}</span>
                 <textarea autoFocus aria-label="Topic title" name="title"
-                  defaultValue={node.title}
+                  defaultValue={typedEdit.current === node.id ? "" : node.title}
                   onChange={event => setDraft(event.currentTarget.value)}
                   onFocus={event => event.currentTarget.select()}
                   onBlur={event => onRename(node.id, event.currentTarget.value)}
@@ -395,10 +398,21 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                     onSelect(node.id, tree ? "node_graph" : "mind_map");
                   }}
                   onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                    if (event.key === "Enter") {
+                    const native = event.nativeEvent;
+                    if (event.metaKey || event.ctrlKey || event.altKey) return;
+                    if (!tree && (event.key.length === 1 || native.keyCode === 229)) {
+                      // Mount and focus the title input during keydown so this keystroke (or IME composition) lands in it.
+                      typedEdit.current = node.id;
+                      flushSync(() => onEdit(node.id));
+                      return;
+                    }
+                    if (native.isComposing || event.shiftKey) return;
+                    if (event.key === "Enter" || event.key === "Tab") {
                       event.preventDefault();
-                      return onEdit(node.id);
+                      event.stopPropagation();
+                      if (tree) { if (event.key === "Enter") onEdit(node.id); }
+                      else onInsert?.(event.key === "Enter");
+                      return;
                     }
                     if (tree || !event.key.startsWith("Arrow")) return;
                     event.preventDefault();

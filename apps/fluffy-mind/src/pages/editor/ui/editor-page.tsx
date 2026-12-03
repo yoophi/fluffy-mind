@@ -153,6 +153,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                       if (view === "node_graph") document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
                     }}
                     onEdit={editor.edit}
+                    onInsert={editor.insert}
                     onRename={editor.rename}
                     onCancelEdit={editor.cancelEdit}
                     onMove={editor.move}
