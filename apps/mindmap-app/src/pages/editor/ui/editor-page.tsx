@@ -1,11 +1,11 @@
 import { ArrowDownRight, FilePlus, FolderOpen, GitBranch, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
-import { MindMapCanvas } from "../../../entities/mind-map";
+import { MindMapCanvas, type MindMap } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
 import "./editor-page.css";
 
-export function EditorPage() {
-  const editor = useEditor();
+export function EditorPage({ initialMap = null }: { initialMap?: MindMap | null }) {
+  const editor = useEditor(initialMap);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();
 

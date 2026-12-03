@@ -6,9 +6,9 @@ import {
   newMap, openDocument, saveDocument, type BranchSide, type MindMap,
 } from "../../../entities/mind-map";
 
-export function useEditor() {
-  const [map, setMap] = useState(demoMap);
-  const [savedMap, setSavedMap] = useState(map);
+export function useEditor(initialMap: MindMap | null = null) {
+  const [map, setMap] = useState(() => initialMap ?? demoMap());
+  const [savedMap, setSavedMap] = useState<MindMap | null>(initialMap ? null : map);
   const [selectedId, setSelected] = useState(map.rootId);
   const [editingId, setEditing] = useState<string | null>(null);
   const [path, setPath] = useState<string | null>(null);

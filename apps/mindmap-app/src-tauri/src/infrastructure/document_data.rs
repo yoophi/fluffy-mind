@@ -1,25 +1,31 @@
 use crate::domain::{BranchSide, MindMap, Node};
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentData {
+    /// Document format version. Use 1.
     version: u8,
+    /// ID of the root node.
     root_id: String,
+    /// Between 1 and 1,000 nodes in sibling display order. Maximum depth is 64.
     nodes: Vec<NodeData>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct NodeData {
     id: String,
+    /// Parent node ID. Omit or use null for the root only.
     parent_id: Option<String>,
+    /// Nonempty topic title, up to 160 characters.
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Optional canvas side for a direct child of the root. Defaults to right.
     side: Option<SideData>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 enum SideData {
     Left,
