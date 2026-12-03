@@ -229,7 +229,8 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   async function remove() {
-    if (busy.current || selected.parentId === null) return;
+    const parentId = selected.parentId;
+    if (busy.current || parentId === null) return;
     const removed = subtreeIds(layout, selected.id);
     if (removed.size > 1) {
       const descendants = removed.size - 1;
@@ -238,10 +239,15 @@ export function useEditor(initialMap: MindMap | null = null) {
         : window.confirm(`Delete this topic and its ${descendants} descendants?`);
       if (!ok || busy.current) return;
     }
-    // Functional update: an MCP edit may have landed while the dialog was open.
-    setMap(current => removeNodes(current, removed));
-    setSelected(selected.parentId);
-    setEditing(null);
+    if (snapshot.current.map !== map) {
+      setError("The document changed while confirming deletion. Review the current branch and retry.");
+      return;
+    }
+    flushSync(() => {
+      setMap(removeNodes(map, removed));
+      setSelected(parentId);
+      setEditing(null);
+    });
   }
 
   function rename(id: string, title: string) {
