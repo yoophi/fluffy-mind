@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "rootId": "session",
+  "nodes": [
+    {
+      "id": "session",
+      "parentId": null,
+      "title": "마인드맵 편집기 변경"
+    },
+    {
+      "id": "topic-0",
+      "parentId": "session",
+      "title": "편집 화면",
+      "side": "left"
+    },
+    {
+      "id": "topic-0-0",
+      "parentId": "topic-0",
+      "title": "공유 UI·테마 적용 및 푸시 (daba16d)"
+    },
+    {
+      "id": "topic-0-1",
+      "parentId": "topic-0",
+      "title": "상단 Mindmap·New·Open·Save 바 제거"
+    },
+    {
+      "id": "topic-1",
+      "parentId": "session",
+      "title": "다중 창",
+      "side": "right"
+    },
+    {
+      "id": "topic-1-0",
+      "parentId": "topic-1",
+      "title": "⌘N으로 빈 문서 창 생성"
+    },
+    {
+      "id": "topic-1-1",
+      "parentId": "topic-1",
+      "title": "⌘O로 현재 창에서 파일 열기"
+    },
+    {
+      "id": "topic-1-2",
+      "parentId": "topic-1",
+      "title": "창마다 독립적인 편집 상태"
+    },
+    {
+      "id": "topic-2",
+      "parentId": "session",
+      "title": "저장과 변경 보호",
+      "side": "right"
+    },
+    {
+      "id": "topic-2-0",
+      "parentId": "topic-2",
+      "title": "⌘S로 활성 문서 저장"
+    },
+    {
+      "id": "topic-2-1",
+      "parentId": "topic-2",
+      "title": "첫 저장 시 위치 선택"
+    },
+    {
+      "id": "topic-2-2",
+      "parentId": "topic-2",
+      "title": "닫기·문서 교체 시 저장 / 버리기 / 취소"
+    }
+  ]
+}

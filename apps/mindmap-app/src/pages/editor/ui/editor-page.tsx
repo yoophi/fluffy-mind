@@ -1,6 +1,7 @@
-import { ArrowDownRight, FilePlus, FolderOpen, GitBranch, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
 import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-resizable-panels";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { MindMapCanvas } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
@@ -12,13 +13,18 @@ export function EditorPage() {
   const fileName = editor.path?.split(/[/\\]/).pop();
 
   function onKeyboard(event: KeyboardEvent) {
+    if (!isTauri() && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      if (!event.repeat && !editor.pending) editor.create();
+      return;
+    }
     if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]"))) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
     if (editor.pending) return;
 
     if (metaKey || ctrlKey) {
+      if (isTauri()) return;
       switch (key.toLowerCase()) {
-        case "n": event.preventDefault(); editor.create(); break;
         case "o": event.preventDefault(); editor.open(); break;
         case "s": event.preventDefault(); editor.save(); break;
       }
@@ -41,17 +47,6 @@ export function EditorPage() {
 
   return (
     <main className="editor">
-      <header className="editor-chrome">
-        <div className="editor-identity">
-          <div className="editor-app-icon"><GitBranch size={19} strokeWidth={1.8} /></div>
-          <span>Mindmap</span>
-        </div>
-        <div className="editor-file-actions" role="group" aria-label="Document actions">
-          <Button type="button" variant="ghost" disabled={editor.pending} onClick={editor.create}><FilePlus size={17} /> New</Button>
-          <Button type="button" variant="ghost" disabled={editor.pending} onClick={editor.open}><FolderOpen size={18} /> Open</Button>
-          <Button type="button" disabled={editor.pending} onClick={editor.save}><Save size={16} /> Save</Button>
-        </div>
-      </header>
       <div className="editor-document-bar">
         <div className="editor-document-title">
           <h1 title={root.title}>{root.title}</h1>

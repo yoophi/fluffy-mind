@@ -1,5 +1,6 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   canMoveTo, demoMap, layoutMap, maxDepth, maxNodes, maxTitleLength,
@@ -7,7 +8,12 @@ import {
 } from "../../../entities/mind-map";
 
 export function useEditor() {
-  const [map, setMap] = useState(demoMap);
+  const [map, setMap] = useState(() => {
+    const blank = isTauri()
+      ? getCurrentWindow().label.startsWith("document-")
+      : new URLSearchParams(window.location.search).has("new");
+    return blank ? newMap() : demoMap();
+  });
   const [savedMap, setSavedMap] = useState(map);
   const [selectedId, setSelected] = useState(map.rootId);
   const [editingId, setEditing] = useState<string | null>(null);
@@ -18,25 +24,62 @@ export function useEditor() {
   const layout = useMemo(() => layoutMap(map), [map]);
   const selected = layout.byId.get(selectedId) ?? layout.nodes[0];
   const dirty = map !== savedMap;
-  const runtimeState = useRef({ dirty, editingId });
-  runtimeState.current = { dirty, editingId };
+  const snapshot = useRef({ map, path, dirty });
+  snapshot.current = { map, path, dirty };
+
+  async function saveCurrent() {
+    const { map, path } = snapshot.current;
+    const savedPath = await saveDocument(map, path);
+    if (savedPath === null) return false;
+    setPath(savedPath);
+    setSavedMap(map);
+    return true;
+  }
+
+  async function mayLeave() {
+    if (!snapshot.current.dirty) return true;
+    const choice = await invoke<string>("confirm_unsaved_changes");
+    if (choice === "Save") return saveCurrent();
+    return choice === "Discard";
+  }
+
+  function open() {
+    void runFileAction(async () => {
+      if (!(await mayLeave())) return;
+      const opened = await openDocument();
+      if (opened) replaceMap(opened.document, opened.path);
+    });
+  }
+
+  function save() {
+    void runFileAction(async () => { await saveCurrent(); });
+  }
+
+  const commands = useRef({ open, save, close });
+  commands.current = { open, save, close };
+
+  function close() {
+    void runFileAction(async () => {
+      if (await mayLeave()) await getCurrentWindow().destroy();
+    });
+  }
 
   useEffect(() => {
     if (!isTauri()) return;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void getCurrentWindow().onCloseRequested((event) => {
-      if (busy.current || (
-        (runtimeState.current.dirty || runtimeState.current.editingId !== null) &&
-        !window.confirm("Close this map and discard unsaved changes?")
-      )) event.preventDefault();
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
-    }).catch((cause: unknown) => setError(String(cause)));
+    const win = getCurrentWindow();
+    const listeners = [
+      win.onCloseRequested((event) => {
+        event.preventDefault();
+        commands.current.close();
+      }),
+      win.listen<string>("document-action", ({ payload }) => {
+        if (payload === "open-document") commands.current.open();
+        if (payload === "save-document") commands.current.save();
+      }),
+    ];
+    for (const listener of listeners) void listener.catch((cause) => setError(String(cause)));
     return () => {
-      disposed = true;
-      unlisten?.();
+      for (const listener of listeners) void listener.then((stop) => stop()).catch(() => {});
     };
   }, []);
 
@@ -49,12 +92,10 @@ export function useEditor() {
     setError(null);
   }
 
-  function canReplace() {
-    return !busy.current && (!dirty || window.confirm("Discard unsaved changes to this map?"));
-  }
-
   async function runFileAction(action: () => Promise<void>) {
     if (busy.current) return;
+    const input = document.activeElement;
+    if (input instanceof HTMLInputElement) flushSync(() => input.blur());
     busy.current = true;
     setEditing(null);
     setPending(true);
@@ -152,21 +193,12 @@ export function useEditor() {
     remove,
     canAddChild: map.nodes.length < maxNodes && selected.depth < maxDepth,
     canAddSibling: map.nodes.length < maxNodes && selected.parentId !== null,
-    create: () => { if (canReplace()) replaceMap(newMap(), null); },
-    open: () => {
-      if (canReplace()) void runFileAction(async () => {
-        const opened = await openDocument();
-        if (opened) replaceMap(opened.document, opened.path);
-      });
+    create: () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("new", "");
+      window.open(url, "_blank", "noopener");
     },
-    save: () => {
-      void runFileAction(async () => {
-        const savedPath = await saveDocument(map, path);
-        if (savedPath !== null) {
-          setPath(savedPath);
-          setSavedMap(map);
-        }
-      });
-    },
+    open,
+    save,
   };
 }

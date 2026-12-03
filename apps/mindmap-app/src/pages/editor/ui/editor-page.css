@@ -6,13 +6,12 @@
   font-family: var(--app-font);
 }
 
-.editor-chrome, .editor-document-bar, .editor-identity,
-.editor-file-actions, .editor-node-actions {
+.editor-document-bar, .editor-node-actions {
   display: flex;
   align-items: center;
 }
 
-.editor-chrome, .editor-document-bar {
+.editor-document-bar {
   flex: none;
   justify-content: space-between;
   gap: 16px;
@@ -20,19 +19,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.editor-chrome { min-height: 52px; background: var(--sidebar); }
-.editor-identity { gap: 9px; font-weight: 650; }
-.editor-app-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius);
-  color: var(--primary-foreground);
-  background: var(--primary);
-}
-
-.editor-file-actions, .editor-node-actions { gap: 6px; }
+.editor-node-actions { gap: 6px; }
 .editor-document-bar { min-height: 58px; background: var(--card); }
 .editor-document-title { min-width: 0; }
 .editor-document-title h1, .editor-document-title p {

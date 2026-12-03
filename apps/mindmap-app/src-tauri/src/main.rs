@@ -5,13 +5,69 @@ mod domain;
 mod inbound;
 mod infrastructure;
 
+use tauri::menu::{Menu, MenuItem, Submenu};
+
+use tauri::{Emitter, EventTarget, Manager};
+
 fn main() {
     tauri::Builder::default()
+        .menu(|app| {
+            let menu = Menu::default(app)?;
+            let new =
+                MenuItem::with_id(app, "new-document", "New Window", true, Some("CmdOrCtrl+N"))?;
+            let open = MenuItem::with_id(app, "open-document", "Open…", true, Some("CmdOrCtrl+O"))?;
+            let save = MenuItem::with_id(app, "save-document", "Save", true, Some("CmdOrCtrl+S"))?;
+            let actions: &[&dyn tauri::menu::IsMenuItem<_>] = &[&new, &open, &save];
+            for item in menu.items()? {
+                if let Some(file) = item.as_submenu() {
+                    if file.text()? == "File" {
+                        file.insert_items(actions, 0)?;
+                        return Ok(menu);
+                    }
+                }
+            }
+            menu.prepend(&Submenu::with_items(app, "File", true, actions)?)?;
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "new-document" {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = inbound::new_document_window(app).await {
+                        eprintln!("Could not open a new window: {error}");
+                    }
+                });
+            } else if let Some(window) = app
+                .webview_windows()
+                .into_values()
+                .find(|window| window.is_focused().unwrap_or(false))
+            {
+                if matches!(event.id().as_ref(), "open-document" | "save-document") {
+                    let _ = app.emit_to(
+                        EventTarget::window(window.label()),
+                        "document-action",
+                        event.id().as_ref(),
+                    );
+                }
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            inbound::confirm_unsaved_changes,
             inbound::open_mind_map,
             inbound::save_mind_map
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Mindmap");
+        .build(tauri::generate_context!())
+        .expect("failed to build Mindmap")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                let windows = app.webview_windows();
+                if !windows.is_empty() {
+                    api.prevent_exit();
+                    for window in windows.into_values() {
+                        let _ = window.close();
+                    }
+                }
+            }
+        });
 }

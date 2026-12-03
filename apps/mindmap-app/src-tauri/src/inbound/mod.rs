@@ -5,8 +5,45 @@ use crate::{
 };
 use serde::Serialize;
 use std::path::Path;
-use tauri::AppHandle;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
+
+pub async fn new_document_window(app: AppHandle) -> Result<(), String> {
+    static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
+    let mut config = app.config().app.windows[0].clone();
+    config.label = format!("document-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
+    WebviewWindowBuilder::from_config(&app, &config)
+        .and_then(|builder| builder.build())
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn confirm_unsaved_changes(window: WebviewWindow) -> Result<String, String> {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = window
+            .dialog()
+            .message("Save changes to this document before continuing?")
+            .title("Unsaved changes")
+            .parent(&window)
+            .buttons(MessageDialogButtons::YesNoCancelCustom(
+                "Save".into(),
+                "Discard".into(),
+                "Cancel".into(),
+            ))
+            .blocking_show_with_result();
+        match result {
+            MessageDialogResult::Custom(choice) => choice,
+            MessageDialogResult::Yes => "Save".into(),
+            MessageDialogResult::No => "Discard".into(),
+            _ => "Cancel".into(),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
 
 #[derive(Serialize)]
 pub struct OpenedDocument {
@@ -15,11 +52,12 @@ pub struct OpenedDocument {
 }
 
 #[tauri::command]
-pub async fn open_mind_map(app: AppHandle) -> Result<Option<OpenedDocument>, String> {
+pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocument>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(selected) = app
+        let Some(selected) = window
             .dialog()
             .file()
+            .set_parent(&window)
             .set_title("Open mind map")
             .add_filter("Mindmap document", &["json"])
             .blocking_pick_file()
@@ -39,27 +77,23 @@ pub async fn open_mind_map(app: AppHandle) -> Result<Option<OpenedDocument>, Str
 
 #[tauri::command]
 pub async fn save_mind_map(
-    app: AppHandle,
+    window: WebviewWindow,
     document: DocumentData,
     previous_path: Option<String>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let document = MindMap::from(document);
-        let mut dialog = app
+        if let Some(path) = previous_path {
+            save_document(&JsonFileStore::new(Path::new(&path).to_owned()), &document)?;
+            return Ok(Some(path));
+        }
+        let dialog = window
             .dialog()
             .file()
+            .set_parent(&window)
             .set_title("Save mind map")
             .add_filter("Mindmap document", &["json"])
             .set_file_name("Untitled.mindmap.json");
-        if let Some(previous_path) = previous_path.as_deref().map(Path::new) {
-            if let Some(name) = previous_path.file_name().and_then(|name| name.to_str()) {
-                dialog = dialog.set_file_name(name);
-            }
-            if let Some(directory) = previous_path.parent() {
-                dialog = dialog.set_directory(directory);
-            }
-        }
-
         let Some(selected) = dialog.blocking_save_file() else {
             return Ok(None);
         };
