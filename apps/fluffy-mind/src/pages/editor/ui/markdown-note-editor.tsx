@@ -3,8 +3,10 @@ import { EditorView, minimalSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 
-export default function MarkdownEditor({ initial, onChange, onCommit }: {
+export default function MarkdownEditor({ initial, onChange, onCommit, focusRequest }: {
   initial: string; onChange: (value: string) => void; onCommit: () => void;
+  /** Changing this number moves keyboard focus into the editor. */
+  focusRequest?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const syncing = useRef(false);
@@ -30,6 +32,7 @@ export default function MarkdownEditor({ initial, onChange, onCommit }: {
     view.focus();
     return () => { editor.current = null; view.destroy(); };
   }, []);
+  useEffect(() => { if (focusRequest) editor.current?.focus(); }, [focusRequest]);
   useEffect(() => {
     const view = editor.current;
     if (view && view.state.doc.toString() !== initial) {

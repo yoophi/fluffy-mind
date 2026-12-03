@@ -4,11 +4,11 @@ import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-re
 import { isTauri } from "@tauri-apps/api/core";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
 import type { NoteMode } from "./note-panel";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { useEditor, type EditSurface } from "../../../features/edit-map";
-import { OutlinePanel } from "./outline-panel";
+import { OutlinePanel, type OutlineHandle } from "./outline-panel";
 import "./editor-page.css";
 
 const NotePanel = lazy(() => import("./note-panel"));
@@ -19,11 +19,13 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
   const fileName = editor.path?.split(/[/\\]/).pop();
 
   const [notePanel, setNotePanel] = useState<{ id: string; generation: number; mode: NoteMode } | null>(null);
+  const [noteFocus, setNoteFocus] = useState(0);
+  const outline = useRef<OutlineHandle>(null);
   const showNote = notePanel?.generation === editor.openGeneration && notePanel.id === editor.selected.id;
 
   function openNote(id: string, mode: NoteMode) {
     if (showNote && notePanel.id === id && notePanel.mode === "edit" && mode === "edit") {
-      document.querySelector<HTMLElement>('.note-editor [contenteditable="true"]')?.focus();
+      setNoteFocus(request => request + 1);
       return;
     }
     editor.commitNote();
@@ -112,7 +114,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           maxSize: "340px",
           contentClassName: "editor-outline-pane p-0",
           content: (
-            <OutlinePanel key={editor.openGeneration} layout={editor.layout} selectedId={editor.selected.id}
+            <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selected.id}
               disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} insert={() => editor.insert(true, "outline")} openNote={openNote}
               editingId={editor.editing?.surface === "outline" ? editor.editing.id : null}
               rename={editor.rename} cancelEdit={editor.cancelEdit}
@@ -130,7 +132,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
             <ResizablePanelGroup orientation="horizontal" className="editor-inner-panels">
               {showNote && <ResizablePanel id="note" defaultSize="32%" minSize="175px" maxSize="65%">
                 <div className="note-panel-frame" inert={editor.pending || undefined}>
-                  <Suspense fallback={null}><NotePanel node={editor.selected} mode={notePanel.mode}
+                  <Suspense fallback={null}><NotePanel node={editor.selected} mode={notePanel.mode} focusRequest={noteFocus}
                     setMode={mode => openNote(editor.selected.id, mode)}
                     close={() => { editor.commitNote(); setNotePanel(null); }}
                     change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense>
@@ -154,7 +156,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                       if (view !== "node_graph") return editor.select(id);
                       // The node graph hands keyboard control to the outline row's key input; the mind map keeps it on the topic.
                       flushSync(() => editor.select(id));
-                      document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] .outline-row-keys`)?.focus();
+                      outline.current?.focusRow(id);
                     }}
                     onEdit={editor.edit}
                     onInsert={editor.insert}

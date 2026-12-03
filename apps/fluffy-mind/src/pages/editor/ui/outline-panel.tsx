@@ -1,7 +1,7 @@
 import { NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { canMoveTo, type BranchSide, type MapLayout, type MapNode } from "../../../entities/mind-map";
 import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
@@ -18,7 +18,10 @@ type Props = {
   cancelEdit: () => void;
   openNote: (id: string, mode: "edit" | "view") => void;
   move: (id: string, parentId: string, side: BranchSide, beforeId: string | null) => void;
+  ref?: Ref<OutlineHandle>;
 };
+/** Lets the page hand keyboard focus to a row without knowing the outline's markup. */
+export type OutlineHandle = { focusRow: (id: string) => void };
 type Placement = "before" | "after" | "inside";
 type Marker = { rowId: string; placement: Placement | "invalid" };
 
@@ -71,7 +74,7 @@ function OutlineNoteAction({ node, disabled, openNote }: Pick<Props, "disabled" 
   </Tooltip.Root>;
 }
 
-export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, insert, rename, cancelEdit, openNote, move }: Props) {
+export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, insert, rename, cancelEdit, openNote, move, ref }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const pointer = useRef<{ id: string; pointerId: number; startX: number; startY: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -80,6 +83,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
 
   const finishingEdit = useRef(false);
   const keys = useKeyProxy({ selectedId, focus: focusRow, save: rename });
+  useImperativeHandle(ref, () => ({ focusRow }));
   const live = useLatest({ layout, select, insert, move });
 
   function focusRow(id: string) {
