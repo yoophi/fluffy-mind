@@ -20,6 +20,9 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
         note: None,
         side: None,
     }];
+    // Byte offset and depth of each node, for error messages.
+    let mut starts = vec![0];
+    let mut depths = vec![0];
     let mut headings: Vec<(u8, usize)> = Vec::new();
     let mut items: Vec<usize> = Vec::new();
     let mut active = None;
@@ -58,6 +61,8 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
                     }
                     _ => continue,
                 };
+                starts.push(range.start);
+                depths.push(depths[parent] + 1);
                 nodes.push(Node {
                     id: format!("n{i}"),
                     parent_id: Some(nodes[parent].id.clone()),
@@ -92,13 +97,20 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
         {
             nodes[i].parent_id = None;
             nodes.remove(0);
+            starts.remove(0);
+            depths.remove(0);
+            depths.iter_mut().for_each(|depth| *depth -= 1);
         }
     }
-    for node in &nodes {
+    for ((node, start), depth) in nodes.iter().zip(&starts).zip(&depths) {
+        if *depth > 64 {
+            return Err(format!(
+                "Topic near byte {start} is nested deeper than 64 levels."
+            ));
+        }
         if node.title.trim().is_empty() || node.title.chars().count() > 160 {
             return Err(format!(
-                "Topic {} must have a title of 1–160 characters.",
-                node.id
+                "Topic near byte {start} must have a title of 1–160 characters."
             ));
         }
     }
@@ -109,4 +121,35 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
     });
     doc.source_markdown = Some(MarkdownSource { filename, text });
     Ok(doc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_point_at_the_offending_topic() {
+        let deep: String = (0..66)
+            .map(|i| format!("{}- t\n", "  ".repeat(i)))
+            .collect();
+        let error = import(Path::new("deep.md"), deep.clone()).err().unwrap();
+        let start = deep.match_indices("- t").nth(64).unwrap().0;
+        assert_eq!(
+            error,
+            format!("Topic near byte {start} is nested deeper than 64 levels.")
+        );
+
+        let long = format!("# Root\n\n- ok\n- {}\n", "x".repeat(161));
+        let start = long.rfind("- ").unwrap();
+        let error = import(Path::new("long.md"), long).err().unwrap();
+        assert_eq!(
+            error,
+            format!("Topic near byte {start} must have a title of 1–160 characters.")
+        );
+
+        let fine: String = (0..64)
+            .map(|i| format!("{}- t\n", "  ".repeat(i)))
+            .collect();
+        assert!(import(Path::new("fine.md"), fine).is_ok());
+    }
 }
