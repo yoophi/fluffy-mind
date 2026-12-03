@@ -64,6 +64,27 @@ Claude Code에서는 `claude mcp add --transport http fluffy-mind http://127.0.0
 }
 ```
 
+## 버전 정책과 macOS 릴리스 설치
+
+CalVer `YYYY.M.PATCH`를 사용합니다. 연도는 네 자리, 월은 앞에 0을 붙이지 않은 숫자입니다. 매월 첫 릴리스의 PATCH는 0이고 같은 달의 후속 릴리스마다 1씩 올립니다. 예를 들어 2026년 12월의 첫 릴리스는 `2026.12.0`입니다. 앱의 package.json, Cargo.toml과 Cargo.lock, tauri.conf.json, Codex·Claude 플러그인 매니페스트에 같은 버전을 기록합니다.
+
+위 실행 절차의 의존성을 설치한 뒤 저장소 루트에서 빌드합니다. 업데이트할 때는 실행 중인 앱에서 문서를 저장하고 앱을 종료한 다음 설치합니다.
+
+```sh
+pnpm release:mac
+ditto target/release/bundle/macos/fluffy-mind.app /Applications/fluffy-mind.app
+open /Applications/fluffy-mind.app
+```
+
+배포 앱을 실행한 뒤 사용하는 에이전트에 직접 MCP를 등록할 수 있습니다. 위 플러그인을 설치했다면 그 안에 같은 서버 설정이 포함됩니다.
+
+```sh
+codex mcp add fluffy-mind --url http://127.0.0.1:7441/mcp
+claude mcp add --scope user --transport http fluffy-mind http://127.0.0.1:7441/mcp
+```
+
+등록 후 새 에이전트 세션에서 `get_instructions`를 호출해 연결을 확인합니다.
+
 ## 검증 명령
 
 ```sh

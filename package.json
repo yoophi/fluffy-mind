@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "pnpm --filter @yoophi/fluffy-mind tauri:dev",
     "build": "pnpm --filter @yoophi/fluffy-mind build",
+    "release:mac": "pnpm --filter @yoophi/fluffy-mind exec tauri build --runner cargo-gc --bundles app",
     "check-types": "pnpm --filter @yoophi/fluffy-mind check-types",
     "storybook": "pnpm --filter @yoophi/fluffy-mind storybook",
     "test": "cargo gc test --locked --workspace"
