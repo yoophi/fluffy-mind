@@ -1,9 +1,9 @@
 import { NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, type MapLayout, type PlacedNode } from "../../../entities/mind-map/model/layout";
+import { canMoveTo, type MapLayout } from "../../../entities/mind-map/model/layout";
 import type { BranchSide, MapNode } from "../../../entities/mind-map/model/document";
 
 type Props = {
@@ -78,49 +78,80 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
   const [marker, setMarker] = useState<Marker>();
 
   const finishingEdit = useRef(false);
+  // Row whose title is being typed into its key input, which stays mounted so IME composition survives.
+  const [typing, setTyping] = useState<string | null>(null);
+  // Row keys can run right after a flushSync'd rename, so they read this render's values, not a stale closure's.
+  const live = useRef({ layout, select, edit, move });
+  live.current = { layout, select, edit, move };
 
   function focusRow(id: string) {
-    list.current?.querySelector<HTMLButtonElement>(`li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
+    const row = list.current?.querySelector<HTMLElement>(`li[data-row-id="${CSS.escape(id)}"]`);
+    (row?.querySelector<HTMLElement>(".outline-row-keys") ?? row?.querySelector<HTMLElement>(":scope > button:first-child"))?.focus();
   }
 
-  function handleRowKey(event: ReactKeyboardEvent<HTMLButtonElement>, node: PlacedNode, index: number) {
-    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey) return;
-    const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
-    if (event.altKey && (!arrow || event.shiftKey)) return;
-    if (event.shiftKey && event.key !== "Tab") return;
-    if (!arrow && event.key !== "Tab" && event.key !== "Enter") return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (arrow && !event.altKey) {
-      const next = layout.nodes[index + (event.key === "ArrowUp" ? -1 : 1)];
+  // Keys that move or reshape the outline; while typing they save the title first.
+  const isMoveKey = (event: ReactKeyboardEvent) => !event.metaKey && !event.ctrlKey &&
+    ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey || event.key === "Tab" && !event.altKey);
+
+  function runRowKey(key: string, shift: boolean, alt: boolean, id: string) {
+    const { layout, select, edit, move } = live.current;
+    const index = layout.nodes.findIndex(item => item.id === id);
+    const node = layout.nodes[index];
+    const arrow = key === "ArrowUp" || key === "ArrowDown";
+    if (!node || (alt && (!arrow || shift)) || (shift && key !== "Tab") || (!arrow && key !== "Tab" && key !== "Enter")) return false;
+    if (arrow && !alt) {
+      const next = layout.nodes[index + (key === "ArrowUp" ? -1 : 1)];
       if (next) {
-        select(next.id);
+        flushSync(() => select(next.id));
         focusRow(next.id);
       }
-      return;
+      return true;
     }
-    if (event.key === "Enter") return edit(node.id);
-    if (node.parentId === null) return;
+    if (key === "Enter") {
+      edit(id);
+      return true;
+    }
+    if (node.parentId === null) return true;
     // Subtrees follow their node because the layout is built from parentId.
     const siblings = layout.nodes.filter(item => item.parentId === node.parentId);
     const at = siblings.indexOf(node);
-    if (event.altKey) {
-      const up = event.key === "ArrowUp";
-      if (up ? at === 0 : at === siblings.length - 1) return;
+    if (alt) {
+      const up = key === "ArrowUp";
+      if (up ? at === 0 : at === siblings.length - 1) return true;
       const beforeId = up ? siblings[at - 1].id : siblings[at + 2]?.id ?? null;
-      flushSync(() => move(node.id, node.parentId!, node.direction, beforeId));
-    } else if (event.shiftKey) {
+      flushSync(() => move(id, node.parentId!, node.direction, beforeId));
+    } else if (shift) {
       const parent = layout.byId.get(node.parentId)!;
-      if (parent.parentId === null) return;
+      if (parent.parentId === null) return true;
       const nextSibling = layout.nodes.slice(index + 1).find(item => item.parentId === parent.parentId);
-      flushSync(() => move(node.id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
+      flushSync(() => move(id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
     } else {
       // Indent under the previous sibling, not the deepest row above, so the subtree shifts by one level.
       const sibling = siblings[at - 1];
-      if (!sibling) return;
-      flushSync(() => move(node.id, sibling.id, sibling.direction, null));
+      if (!sibling) return true;
+      flushSync(() => move(id, sibling.id, sibling.direction, null));
     }
-    focusRow(node.id);
+    focusRow(id);
+    return true;
+  }
+
+  function handleRowKey(event: ReactKeyboardEvent<HTMLElement>, id: string) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.metaKey || event.ctrlKey) return;
+    if (!runRowKey(event.key, event.shiftKey, event.altKey, id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // When the focused key input unmounts with its row (delete), follow the selection.
+  const keysFocused = useRef(false);
+  useLayoutEffect(() => {
+    if (keysFocused.current && document.activeElement === document.body) focusRow(selectedId);
+  }, [selectedId]);
+
+  function finishTyping(input: HTMLTextAreaElement, id: string, save: boolean) {
+    if (save) rename(id, input.value);
+    input.value = "";
+    setTyping(null);
   }
 
   function cancel() {
@@ -171,7 +202,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
         suppressClick.current = Boolean(drop && drop.parentId);
         if (drop && drop.parentId) move(p.id, drop.parentId, drop.side!, drop.beforeId ?? null);
       }}>
-      {layout.nodes.map((node, index) => <li key={node.id} data-row-id={node.id}
+      {layout.nodes.map(node => <li key={node.id} data-row-id={node.id}
         data-drop={marker?.rowId === node.id ? marker.placement : undefined}
         data-dragging={dragId === node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
         {editingId === node.id ? <textarea autoFocus className="outline-title-input"
@@ -180,16 +211,19 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
           onBlur={event => { if (!finishingEdit.current) rename(node.id, event.currentTarget.value); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+            const moveKey = isMoveKey(event);
+            if (!moveKey && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
             event.preventDefault();
             event.stopPropagation();
             finishingEdit.current = true;
             const value = event.currentTarget.value;
             flushSync(() => { if (event.key === "Escape") cancelEdit(); else rename(node.id, value); });
             focusRow(node.id);
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
-          }} /> : <Button type="button" variant="ghost" disabled={disabled}
-          onKeyDown={event => handleRowKey(event, node, index)} aria-pressed={node.id === selectedId}
+            if (moveKey) runRowKey(event.key, event.shiftKey, event.altKey, node.id);
+            else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
+          }} /> : <><Button type="button" variant="ghost" disabled={disabled}
+          style={typing === node.id ? { display: "none" } : undefined}
+          onKeyDown={event => handleRowKey(event, node.id)} aria-pressed={node.id === selectedId}
           title={node.title} onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
             suppressClick.current = false;
@@ -200,13 +234,34 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
           }}
           onClick={event => {
             if (event.detail && suppressClick.current) return;
-            // WebKit doesn't focus a button on mouse click. Keep row shortcuts active.
-            event.currentTarget.focus({ preventScroll: true });
-            select(node.id);
+            // WebKit doesn't focus a button on mouse click; focus the row's key input explicitly.
+            flushSync(() => select(node.id));
+            focusRow(node.id);
           }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
           <span className="editor-outline-label">{node.title}</span>
-        </Button>}
+        </Button>
+        {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
+          className={typing === node.id ? "outline-row-keys outline-title-input" : "outline-row-keys"}
+          data-key-proxy={typing === node.id ? "typing" : "idle"}
+          onInput={() => setTyping(node.id)}
+          onFocus={() => { keysFocused.current = true; }}
+          onBlur={event => {
+            if (event.relatedTarget) keysFocused.current = false;
+            if (typing === node.id) finishTyping(event.currentTarget, node.id, true);
+          }}
+          onKeyDown={event => {
+            if (typing !== node.id) return handleRowKey(event, node.id);
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            const moveKey = isMoveKey(event);
+            if (!moveKey && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const input = event.currentTarget;
+            flushSync(() => finishTyping(input, node.id, event.key !== "Escape"));
+            if (moveKey) runRowKey(event.key, event.shiftKey, event.altKey, node.id);
+            else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
+          }} />}</>}
         <OutlineNoteAction node={node} disabled={disabled} openNote={openNote} />
       </li>)}
     </ul>

@@ -57,7 +57,7 @@
 .editor-outline li > button:first-child { justify-content: flex-start; width: 100%; padding-inline: 8px; }
 .editor-outline button[aria-pressed="true"] { color: var(--foreground); background: var(--selection); font-weight: 650; }
 /* Rows are focused from a mouse click, which WebKit does not count as :focus-visible. */
-.editor-outline li > button:first-child:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.editor-outline li:is(:has(> .outline-row-keys[data-key-proxy="idle"]:focus), :has(> button:first-child:focus)) > button:first-child { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .editor-outline button { height: auto; min-height: 32px; white-space: normal; }
 .outline-title-input { width: 100%; min-height: 32px; padding: 4px 30px 4px 8px; border: 1px solid var(--ring); border-radius: 5px; background: var(--card); font: inherit; }
 .editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -99,6 +99,8 @@
 .note-preview td, .note-preview th { border: 1px solid var(--border); padding: .2em .4em; }
 
 .editor-outline li > button:first-child { touch-action: none; user-select: none; }
+/* Invisible key input on the selected row; it becomes the title input once typing starts. */
+.editor-outline .outline-row-keys[data-key-proxy="idle"] { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 .editor-outline li[data-dragging="true"] { opacity: .5; }
 .editor-outline li[data-drop="inside"] { outline: 2px solid var(--ring); border-radius: 5px; }
 .editor-outline li[data-drop="invalid"] { outline: 1px dashed var(--destructive); }

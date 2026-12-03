@@ -5,6 +5,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
 import type { NoteMode } from "./note-panel";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel } from "./outline-panel";
@@ -148,9 +149,10 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onOpenNote={id => openNote(id, "view")}
                     onSelect={(id, view) => {
                       if (id !== editor.selected.id) { editor.commitNote(); setNotePanel(null); }
-                      editor.select(id);
-                      // The node graph hands keyboard control to the outline row; the mind map keeps it on the topic.
-                      if (view === "node_graph") document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
+                      if (view !== "node_graph") return editor.select(id);
+                      // The node graph hands keyboard control to the outline row's key input; the mind map keeps it on the topic.
+                      flushSync(() => editor.select(id));
+                      document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] .outline-row-keys`)?.focus();
                     }}
                     onEdit={editor.edit}
                     onInsert={editor.insert}
