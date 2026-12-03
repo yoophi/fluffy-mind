@@ -1,23 +1,20 @@
 import { Button } from "@yoophi/ui/components/button";
 import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide, MoveTarget } from "../model/document";
-import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
+import { layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import { animateNodeTree, treeRadius } from "../model/tree-layout";
 import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
+import { findDrop, type DropTarget } from "./drop-target";
+import { useViewport, type Size, type View } from "./use-viewport";
 import "./mind-map-canvas.css";
 
-type View = { x: number; y: number; scale: number };
-type Size = { width: number; height: number };
 type Gesture =
   | { kind: "pan"; pointer: number; x: number; y: number; view: View }
   | { kind: "graph"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean; view: View }
   | { kind: "node"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean };
-type DropTarget =
-  | { kind: "parent" | "invalid"; id: string; side: BranchSide }
-  | ({ kind: "sibling"; x: number; y: number; width: number } & MoveTarget);
 
 export type CanvasView = "mind_map" | "node_graph";
 
@@ -36,16 +33,6 @@ type Props = {
   onCancelEdit: () => void;
   onMove: (id: string, target: MoveTarget) => void;
 };
-
-function fit(size: Size, layout: MapLayout): View {
-  const padding = Math.min(112, size.width / 4, size.height / 4);
-  const scale = Math.min(1, (size.width - padding) / layout.width, (size.height - padding) / layout.height);
-  return {
-    scale,
-    x: (size.width - layout.width * scale) / 2 - layout.minX * scale,
-    y: (size.height - layout.height * scale) / 2 - layout.minY * scale,
-  };
-}
 
 export function MindMapCanvas({ initialView, ...props }: Props & { initialView?: CanvasView }) {
   const [nodeGraph, setNodeGraph] = useState(initialView === "node_graph");
@@ -148,19 +135,9 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
   }
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
-  const [size, setSize] = useState<Size>({ width: 800, height: 560 });
-  const [customView, setView] = useState<View | null>(null);
+  const { size, view, setView, zoomAt, keepInView, fitMap } = useViewport(area, layout, initialLayout);
   const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{ title: string; id: string; x: number; y: number; target: DropTarget } | null>(null);
-  const [restoreView, setRestoreView] = useState(true);
-  const viewport = restoreView && initialLayout?.engine === "branch-underline-v1" ? initialLayout.viewport : null;
-  const defaultView = viewport && [viewport.zoom, viewport.centerX, viewport.centerY].every(Number.isFinite)
-    && viewport.zoom > 0 && viewport.zoom <= 2
-    ? { scale: viewport.zoom, x: size.width / 2 - viewport.centerX * viewport.zoom, y: size.height / 2 - viewport.centerY * viewport.zoom }
-    : fit(size, layout);
-  const view = customView ?? defaultView;
-  const defaultViewRef = useRef(defaultView);
-  defaultViewRef.current = defaultView;
   useLayoutEffect(() => {
     if (!snapshot) return;
     snapshot.current = {
@@ -171,109 +148,12 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
   }, [layout, size, view.x, view.y, view.scale, snapshot]);
 
   useEffect(() => {
-    if (!area.current) return;
-    let previousWidth: number | undefined;
-    const observer = new ResizeObserver(([{ contentRect }]) => {
-      const { width, height } = contentRect;
-      if (width <= 0 || height <= 0) return;
-      // Restore the document viewport on first measurement, then fit when panels resize.
-      if (previousWidth !== undefined && width !== previousWidth) {
-        setRestoreView(false);
-        setView(null);
-      }
-      previousWidth = width;
-      setSize({ width, height });
-    });
-    observer.observe(area.current);
-    return () => observer.disconnect();
-  }, []);
-
-  const zoomAt = useCallback((factor: number, x: number, y: number) => {
-    setView((custom) => {
-      const current = custom ?? defaultViewRef.current;
-      const scale = Math.min(2, Math.max(Math.min(0.05, current.scale), current.scale * factor));
-      return {
-        scale,
-        x: x - (x - current.x) * scale / current.scale,
-        y: y - (y - current.y) * scale / current.scale,
-      };
-    });
-  }, []);
-
-  useEffect(() => {
-    const element = area.current;
-    if (!element) return;
-    function onWheel(event: WheelEvent) {
-      event.preventDefault();
-      const multiplier = event.deltaMode === 1 ? 16 : 1;
-      if (event.ctrlKey || event.metaKey) {
-        const bounds = element!.getBoundingClientRect();
-        zoomAt(Math.exp(-event.deltaY * multiplier * 0.006), event.clientX - bounds.left, event.clientY - bounds.top);
-      } else {
-        setView((custom) => {
-          const current = custom ?? defaultViewRef.current;
-          return {
-            ...current,
-            x: current.x - event.deltaX * multiplier,
-            y: current.y - event.deltaY * multiplier,
-          };
-        });
-      }
-    }
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
-
-  useEffect(() => {
     const node = (nodeGraph ? previousFrame.current : staticLayout)?.byId.get(selectedId);
-    if (!node) return;
-    setView((current) => {
-      if (!current) return null;
-      const margin = 28;
-      const left = node.x * current.scale + current.x;
-      const top = node.y * current.scale + current.y;
-      const maxLeft = Math.max(margin, size.width - node.width * current.scale - margin);
-      const maxTop = Math.max(margin, size.height - node.height * current.scale - margin);
-      const dx = Math.min(maxLeft, Math.max(margin, left)) - left;
-      const dy = Math.min(maxTop, Math.max(margin, top)) - top;
-      return dx !== 0 || dy !== 0 ? { ...current, x: current.x + dx, y: current.y + dy } : current;
-    });
+    if (node) keepInView(node);
   }, [selectedId, size, nodeGraph, staticLayout]);
 
-  function findDrop(node: PlacedNode, x: number, y: number): DropTarget {
-    const mapX = (x - view.x) / view.scale;
-    const mapY = (y - view.y) / view.scale;
-    const side = mapX < layout.nodes[0].width / 2 ? "left" : "right";
-    const target = layout.nodes.find((candidate) =>
-      candidate.id !== node.id &&
-      mapX >= candidate.x && mapX <= candidate.x + candidate.width &&
-      mapY >= candidate.y + 7 && mapY <= candidate.y + candidate.height - 7,
-    );
-    if (target) {
-      return { kind: canMoveTo(layout, node, target) ? "parent" : "invalid", id: target.id, side };
-    }
-
-    const parentId = node.parentId!;
-    const rootBranch = parentId === layout.nodes[0].id;
-    const direction = rootBranch ? side : node.direction;
-    const siblings = layout.nodes.filter((candidate) =>
-      candidate.id !== node.id && candidate.parentId === parentId && candidate.direction === direction,
-    );
-    const nextIndex = siblings.findIndex((candidate) => mapY < candidate.y + candidate.height / 2);
-    const before = siblings[nextIndex];
-    const after = siblings[nextIndex === -1 ? siblings.length - 1 : nextIndex - 1];
-    return {
-      kind: "sibling",
-      parentId,
-      side: direction,
-      beforeId: before?.id ?? null,
-      x: (before ?? after)?.x ?? (direction === node.direction ? node.x : layout.nodes[0].width - node.x - node.width),
-      width: (before ?? after ?? node).width,
-      y: before && after ? (before.y + after.y + after.height) / 2
-        : before ? before.y - 10
-        : after ? after.y + after.height + 10
-        : node.y + node.height / 2,
-    };
+  function dropAt(node: PlacedNode, x: number, y: number) {
+    return findDrop(layout, node, (x - view.x) / view.scale, (y - view.y) / view.scale);
   }
 
   function startGesture(event: PointerEvent<HTMLDivElement>) {
@@ -316,7 +196,7 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
       const bounds = event.currentTarget.getBoundingClientRect();
       const x = event.clientX - bounds.left;
       const y = event.clientY - bounds.top;
-      setDragging({ title: current.node.title, id: current.node.id, x, y, target: findDrop(current.node, x, y) });
+      setDragging({ title: current.node.title, id: current.node.id, x, y, target: dropAt(current.node, x, y) });
     }
   }
 
@@ -333,7 +213,7 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
     if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return;
-    const target = findDrop(current.node, x, y);
+    const target = dropAt(current.node, x, y);
     if (target.kind === "invalid") return;
     onSelect(current.node.id, nodeGraph ? "node_graph" : "mind_map");
     if (target.kind === "parent") {
@@ -482,7 +362,7 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
         <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={() => { setRestoreView(false); setView(null); }}><Maximize size={15} /></Button>
+        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={fitMap}><Maximize size={15} /></Button>
       </div>
     </div>
   );
