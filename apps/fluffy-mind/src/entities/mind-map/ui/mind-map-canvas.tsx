@@ -6,6 +6,7 @@ import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
 import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import { animateNodeTree, treeRadius } from "../model/tree-layout";
+import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
 import "./mind-map-canvas.css";
 
 type View = { x: number; y: number; scale: number };
@@ -109,25 +110,11 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
   }, [source, editingId]);
 
   useLayoutEffect(() => { setDraft(null); }, [editingId]);
-  // Topic being renamed by typing into its key input, which stays mounted so IME composition survives.
-  const [typing, setTyping] = useState<string | null>(null);
   function focusTopic(id: string) {
     stage.current?.querySelector<HTMLElement>(`.mindmap-node[data-node-id="${CSS.escape(id)}"] .mindmap-topic-keys`)?.focus({ preventScroll: true });
   }
-  // When the focused key input unmounts with its topic (delete), follow the selection.
-  const keysFocused = useRef(false);
-  useLayoutEffect(() => {
-    if (!nodeGraph && keysFocused.current && document.activeElement === document.body) focusTopic(selectedId);
-  }, [selectedId, nodeGraph]);
-  function finishTyping(input: HTMLTextAreaElement, id: string, save: boolean) {
-    if (save) onRename(id, input.value);
-    input.value = "";
-    setTyping(null);
-    setDraft(null);
-  }
-  // Topic keys can run right after a flushSync'd rename, so they read this render's values, not a stale closure's.
-  const live = useRef({ layout, onInsert, onSelect });
-  live.current = { layout, onInsert, onSelect };
+  const keys = useKeyProxy({ selectedId, focus: focusTopic, save: onRename, enabled: !nodeGraph });
+  const live = useLatest({ layout, onInsert, onSelect });
   const isTopicKey = (key: string) => key === "Enter" || key === "Tab" || key.startsWith("Arrow");
   function runTopicKey(key: string, id: string) {
     const { layout, onInsert, onSelect } = live.current;
@@ -418,21 +405,20 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
                   onFocus={event => event.currentTarget.select()}
                   onBlur={event => onRename(node.id, event.currentTarget.value)}
                   onKeyDown={event => {
-                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                    const commit = commitsTitle(event);
-                    if (!commit && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                    const action = titleKeyAction(event, commitsTitle(event));
+                    if (!action) return;
                     event.preventDefault();
                     event.stopPropagation();
                     const form = event.currentTarget.form;
-                    flushSync(() => { if (event.key === "Escape") onCancelEdit(); else form?.requestSubmit(); });
+                    flushSync(() => { if (action === "cancel") onCancelEdit(); else form?.requestSubmit(); });
                     focusTopic(node.id);
-                    if (commit) runTopicKey(event.key, node.id);
+                    if (action === "move") runTopicKey(event.key, node.id);
                   }}
                 />
               </form>;
             }
             return (
-              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic" data-typing={typing === node.id}>
+              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic" data-typing={keys.typing === node.id}>
                 <button
                   type="button"
                   className="mindmap-topic-select"
@@ -451,31 +437,25 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
                     if (!ignorePointerClick.current) onEdit(node.id);
                   }}
                 >
-                  <span className="mindmap-node-title">{typing === node.id ? (draft ?? "") + "\u200b" : node.title}</span>
+                  <span className="mindmap-node-title">{keys.typing === node.id ? (draft ?? "") + "\u200b" : node.title}</span>
                 </button>
                 {!nodeGraph && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}
-                  data-key-proxy={typing === node.id ? "typing" : "idle"} disabled={disabled} rows={1}
-                  onInput={event => { setTyping(node.id); setDraft(event.currentTarget.value); }}
-                  onFocus={() => { keysFocused.current = true; }}
-                  onBlur={event => {
-                    if (event.relatedTarget) keysFocused.current = false;
-                    if (typing === node.id) finishTyping(event.currentTarget, node.id, true);
-                  }}
+                  data-key-proxy={keys.typing === node.id ? "typing" : "idle"} disabled={disabled} rows={1}
+                  onInput={event => { keys.setTyping(node.id); setDraft(event.currentTarget.value); }}
+                  onFocus={keys.onFocus} onBlur={event => keys.onBlur(event, node.id)}
                   onKeyDown={(event) => {
-                    const native = event.nativeEvent;
-                    if (native.isComposing || native.keyCode === 229) return;
-                    if (typing === node.id) {
-                      const commit = commitsTitle(event);
-                      if (!commit && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                    if (keys.typing === node.id) {
+                      const action = titleKeyAction(event, commitsTitle(event));
+                      if (!action) return;
                       event.preventDefault();
                       event.stopPropagation();
                       const input = event.currentTarget;
-                      flushSync(() => finishTyping(input, node.id, event.key !== "Escape"));
-                      if (commit) runTopicKey(event.key, node.id);
+                      flushSync(() => keys.finish(input, node.id, action !== "cancel"));
+                      if (action === "move") runTopicKey(event.key, node.id);
                       return;
                     }
                     // Idle: printable keys fall through as text and start typing; the rest navigate or create.
-                    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    if (isComposing(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                     if (!isTopicKey(event.key)) return;
                     event.preventDefault();
                     event.stopPropagation();

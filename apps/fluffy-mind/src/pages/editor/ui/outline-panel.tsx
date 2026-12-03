@@ -1,9 +1,10 @@
 import { NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { canMoveTo, type BranchSide, type MapLayout, type MapNode } from "../../../entities/mind-map";
+import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
 
 type Props = {
   layout: MapLayout;
@@ -78,11 +79,8 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
   const [marker, setMarker] = useState<Marker>();
 
   const finishingEdit = useRef(false);
-  // Row whose title is being typed into its key input, which stays mounted so IME composition survives.
-  const [typing, setTyping] = useState<string | null>(null);
-  // Row keys can run right after a flushSync'd rename, so they read this render's values, not a stale closure's.
-  const live = useRef({ layout, select, insert, move });
-  live.current = { layout, select, insert, move };
+  const keys = useKeyProxy({ selectedId, focus: focusRow, save: rename });
+  const live = useLatest({ layout, select, insert, move });
 
   function focusRow(id: string) {
     const row = list.current?.querySelector<HTMLElement>(`li[data-row-id="${CSS.escape(id)}"]`);
@@ -135,23 +133,17 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
     return true;
   }
 
+  // After a title is saved: a move key runs its row action, and Cmd/Ctrl+Enter opens the note editor.
+  function afterTitleKey(event: ReactKeyboardEvent, action: string, id: string) {
+    if (action === "move") runRowKey(event.key, event.shiftKey, event.altKey, id);
+    else if (action === "save" && (event.metaKey || event.ctrlKey)) openNote(id, "edit");
+  }
+
   function handleRowKey(event: ReactKeyboardEvent<HTMLElement>, id: string) {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.metaKey || event.ctrlKey) return;
+    if (isComposing(event) || event.metaKey || event.ctrlKey) return;
     if (!runRowKey(event.key, event.shiftKey, event.altKey, id)) return;
     event.preventDefault();
     event.stopPropagation();
-  }
-
-  // When the focused key input unmounts with its row (delete), follow the selection.
-  const keysFocused = useRef(false);
-  useLayoutEffect(() => {
-    if (keysFocused.current && document.activeElement === document.body) focusRow(selectedId);
-  }, [selectedId]);
-
-  function finishTyping(input: HTMLTextAreaElement, id: string, save: boolean) {
-    if (save) rename(id, input.value);
-    input.value = "";
-    setTyping(null);
   }
 
   function cancel() {
@@ -210,19 +202,17 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
           onFocus={event => { finishingEdit.current = false; event.currentTarget.select(); }}
           onBlur={event => { if (!finishingEdit.current) rename(node.id, event.currentTarget.value); }}
           onKeyDown={event => {
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            const moveKey = isMoveKey(event);
-            if (!moveKey && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+            const action = titleKeyAction(event, isMoveKey(event));
+            if (!action) return;
             event.preventDefault();
             event.stopPropagation();
             finishingEdit.current = true;
             const value = event.currentTarget.value;
-            flushSync(() => { if (event.key === "Escape") cancelEdit(); else rename(node.id, value); });
+            flushSync(() => { if (action === "cancel") cancelEdit(); else rename(node.id, value); });
             focusRow(node.id);
-            if (moveKey) runRowKey(event.key, event.shiftKey, event.altKey, node.id);
-            else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
+            afterTitleKey(event, action, node.id);
           }} /> : <><Button type="button" variant="ghost" disabled={disabled}
-          style={typing === node.id ? { display: "none" } : undefined}
+          style={keys.typing === node.id ? { display: "none" } : undefined}
           onKeyDown={event => handleRowKey(event, node.id)} aria-pressed={node.id === selectedId}
           title={node.title} onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
@@ -242,25 +232,19 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
           <span className="editor-outline-label">{node.title}</span>
         </Button>
         {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
-          className={typing === node.id ? "outline-row-keys outline-title-input" : "outline-row-keys"}
-          data-key-proxy={typing === node.id ? "typing" : "idle"}
-          onInput={() => setTyping(node.id)}
-          onFocus={() => { keysFocused.current = true; }}
-          onBlur={event => {
-            if (event.relatedTarget) keysFocused.current = false;
-            if (typing === node.id) finishTyping(event.currentTarget, node.id, true);
-          }}
+          className={keys.typing === node.id ? "outline-row-keys outline-title-input" : "outline-row-keys"}
+          data-key-proxy={keys.typing === node.id ? "typing" : "idle"}
+          onInput={() => keys.setTyping(node.id)}
+          onFocus={keys.onFocus} onBlur={event => keys.onBlur(event, node.id)}
           onKeyDown={event => {
-            if (typing !== node.id) return handleRowKey(event, node.id);
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            const moveKey = isMoveKey(event);
-            if (!moveKey && event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+            if (keys.typing !== node.id) return handleRowKey(event, node.id);
+            const action = titleKeyAction(event, isMoveKey(event));
+            if (!action) return;
             event.preventDefault();
             event.stopPropagation();
             const input = event.currentTarget;
-            flushSync(() => finishTyping(input, node.id, event.key !== "Escape"));
-            if (moveKey) runRowKey(event.key, event.shiftKey, event.altKey, node.id);
-            else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) openNote(node.id, "edit");
+            flushSync(() => keys.finish(input, node.id, action !== "cancel"));
+            afterTitleKey(event, action, node.id);
           }} />}</>}
         <OutlineNoteAction node={node} disabled={disabled} openNote={openNote} />
       </li>)}
