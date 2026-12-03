@@ -1,1 +1,1 @@
-export { useEditor } from "./model/use-editor";
+export { useEditor, type EditSurface } from "./model/use-editor";

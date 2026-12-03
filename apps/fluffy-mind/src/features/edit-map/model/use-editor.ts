@@ -13,6 +13,9 @@ type EditorRequest = {
   update: { revision: string; document: MindMap } | null;
 };
 
+/** Where a title is being edited: on the canvas or in the outline. */
+export type EditSurface = "canvas" | "outline";
+
 export function useEditor(initialMap: MindMap | null = null) {
   const [map, setMap] = useState(() => {
     if (initialMap) return initialMap;
@@ -23,7 +26,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   });
   const [savedMap, setSavedMap] = useState<MindMap | null>(initialMap ? null : map);
   const [selectedId, setSelected] = useState(map.rootId);
-  const [editing, setEditing] = useState<{ id: string; surface: "canvas" | "outline" } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; surface: EditSurface } | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -247,7 +250,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     setSelected(id);
   }
 
-  function insert(sibling: boolean, surface: "canvas" | "outline" = "canvas") {
+  function insert(sibling: boolean, surface: EditSurface = "canvas") {
     if (busy.current || map.nodes.length >= maxNodes) return;
     const parent = sibling ? selected.parentId : selected.id;
     if (parent === null || (!sibling && selected.depth >= maxDepth)) return;
@@ -292,7 +295,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     commitNote,
     openGeneration, openedFile, canvasSnapshot, map, layout, selected, editing, path, dirty, pending, error,
     select: setSelected,
-    edit: (id: string, surface: "canvas" | "outline" = "canvas") => { setSelected(id); setEditing({ id, surface }); },
+    edit: (id: string, surface: EditSurface = "canvas") => { setSelected(id); setEditing({ id, surface }); },
     cancelEdit: () => setEditing(null),
     clearError: () => setError(null),
     rename,

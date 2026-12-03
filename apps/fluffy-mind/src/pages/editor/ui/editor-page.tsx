@@ -7,7 +7,7 @@ import type { NoteMode } from "./note-panel";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
-import { useEditor } from "../../../features/edit-map";
+import { useEditor, type EditSurface } from "../../../features/edit-map";
 import { OutlinePanel } from "./outline-panel";
 import "./editor-page.css";
 
@@ -49,7 +49,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
     if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea:not([data-key-proxy=idle]), [contenteditable]"))) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
     // Keys pressed in the outline add or rename there instead of on the canvas.
-    const surface = event.target instanceof Element && event.target.closest(".editor-outline") ? "outline" : "canvas";
+    const surface: EditSurface = event.target instanceof Element && event.target.closest(".editor-outline") ? "outline" : "canvas";
     if (editor.pending) return;
 
     if (metaKey || ctrlKey) {
