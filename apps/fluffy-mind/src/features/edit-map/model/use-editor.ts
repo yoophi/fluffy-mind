@@ -7,6 +7,12 @@ import {
   newMap, openDocument, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type BranchSide, type MindMap,
 } from "../../../entities/mind-map";
 
+type EditorRequest = {
+  id: number;
+  expires: number;
+  update: { revision: string; document: MindMap } | null;
+};
+
 export function useEditor(initialMap: MindMap | null = null) {
   const [map, setMap] = useState(() => {
     if (initialMap) return initialMap;
@@ -109,6 +115,30 @@ export function useEditor(initialMap: MindMap | null = null) {
     });
   }
 
+  const revision = useMemo(() => crypto.randomUUID(), [map]);
+  const handleMcp = useRef<((request: EditorRequest) => void) | null>(null);
+  handleMcp.current = ({ id, expires, update }) => {
+    let result = null;
+    let error = null;
+    try {
+      if (Date.now() >= expires) throw new Error("Request expired.");
+      if (busy.current || editingId || noteDraft.current) throw new Error("Editor is busy. Finish the current edit and retry.");
+      if (update) {
+        if (revision !== update.revision) throw new Error("Document changed. Read the window again.");
+        flushSync(() => {
+          setMap(update.document);
+          setSelected(current => update.document.nodes.some(n => n.id === current) ? current : update.document.rootId);
+        });
+      }
+      result = liveMap.current;
+    } catch (cause) {
+      error = String(cause);
+    }
+    void invoke("finish_editor_request", { id, result, error }).catch(cause => setError(String(cause)));
+  };
+  const liveMap = useRef({ document: map, revision });
+  liveMap.current = { document: map, revision };
+
   const commands = useRef({ open, save, close, exportFile });
   commands.current = { open, save, close, exportFile };
 
@@ -122,6 +152,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     if (!isTauri()) return;
     const win = getCurrentWindow();
     const listeners = [
+      win.listen<EditorRequest>("mcp-editor", ({ payload }) => handleMcp.current?.(payload)),
       win.onCloseRequested((event) => {
         event.preventDefault();
         commands.current.close();
@@ -209,6 +240,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       parentId,
       title: node.title,
       note: node.note,
+      color: node.color,
       side: rootBranch && direction === "left" ? "left" : undefined,
     });
     setMap({ ...map, nodes });

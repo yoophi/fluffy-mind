@@ -288,7 +288,7 @@ export function MindMapCanvas({ layout: source, initialLayout, snapshot, selecte
               "data-dragged": dragging?.id === node.id,
               "data-drop": dragging?.target.kind !== "sibling" && dragging?.target.id === node.id
                 ? dragging.target.kind : undefined,
-              style: position,
+              style: { ...position, color: node.color },
             };
             if (editingId === node.id) {
               return <form key={node.id} {...appearance} onSubmit={(event) => {

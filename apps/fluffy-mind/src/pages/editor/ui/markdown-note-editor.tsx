@@ -7,6 +7,8 @@ export default function MarkdownEditor({ initial, onChange, onCommit }: {
   initial: string; onChange: (value: string) => void; onCommit: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const syncing = useRef(false);
+  const editor = useRef<EditorView | null>(null);
   const initialValue = useRef(initial);
   const callbacks = useRef({ onChange, onCommit });
   callbacks.current = { onChange, onCommit };
@@ -19,13 +21,22 @@ export default function MarkdownEditor({ initial, onChange, onCommit }: {
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Markdown note", "aria-multiline": "true" }),
         EditorView.updateListener.of(update => {
-          if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());
+          if (!syncing.current && update.docChanged) callbacks.current.onChange(update.state.doc.toString());
         }),
         EditorView.domEventHandlers({ blur: () => { callbacks.current.onCommit(); } }),
       ],
     });
+    editor.current = view;
     view.focus();
-    return () => view.destroy();
+    return () => { editor.current = null; view.destroy(); };
   }, []);
+  useEffect(() => {
+    const view = editor.current;
+    if (view && view.state.doc.toString() !== initial) {
+      syncing.current = true;
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: initial } });
+      syncing.current = false;
+    }
+  }, [initial]);
   return <div className="note-editor" ref={host} />;
 }

@@ -16,6 +16,7 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
         id: "root".into(),
         parent_id: None,
         title: fallback.to_string(),
+        color: None,
         note: None,
         side: None,
     }];
@@ -61,6 +62,7 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
                     id: format!("n{i}"),
                     parent_id: Some(nodes[parent].id.clone()),
                     title: String::new(),
+                    color: None,
                     note: None,
                     side: None,
                 });

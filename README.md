@@ -37,7 +37,7 @@ Cargo 명령은 `target/` 증가를 막기 위해 [cargo-gc](https://github.com/
 - **File → Export Original Markdown…**은 가져온 원문을 개행·공백까지 복원합니다. **File → Export Map as Markdown…**은 현재 편집한 트리로 제목과 목록을 생성합니다. 원본의 표나 코드 펜스까지 재현하려면 원본 내보내기를 사용하세요.
 - 배치 정보가 없거나 현재 글꼴에서 제목 크기가 달라지면 해당 방향의 가지를 자동으로 다시 배치합니다.
 
-## MCP로 마인드맵 만들기
+## MCP로 마인드맵 만들기와 편집
 
 fluffy-mind가 실행 중일 때 MCP 클라이언트에서 Streamable HTTP로 연결할 수 있습니다. 개발 앱(`pnpm dev`)은 `http://127.0.0.1:7442/mcp`, 배포 앱은 `http://127.0.0.1:7441/mcp`를 사용합니다. 다른 포트를 쓰려면 앱을 실행할 때 `FLUFFY_MIND_MCP_ADDR=127.0.0.1:7450`처럼 루프백 주소를 지정하세요.
 
@@ -79,14 +79,17 @@ Claude Code에서는 `claude mcp add --transport http fluffy-mind http://127.0.0
 }
 ```
 
+열려 있는 창은 `list_mind_maps`로 찾고 `get_mind_map`으로 현재 문서와 `revision`을 읽습니다. `edit_node`로 노드 추가·이름 변경, 제목 색상 지정, Markdown 메모 등록·수정·삭제, 부모·형제 순서·루트 가지 방향 변경을 할 수 있습니다. 여러 노드를 한 번에 갱신할 때는 `update_mind_map`에 수정한 전체 문서를 전달합니다. 두 편집 도구 모두 읽은 시점의 리비전을 요구합니다. 인자 예시는 [fluffy-mind 스킬](plugins/fluffy-mind/skills/fluffy-mind/SKILL.md)에 있습니다.
+
 ## 버전 정책과 macOS 릴리스 설치
 
-CalVer `YYYY.M.PATCH`를 사용합니다. 연도는 네 자리, 월은 앞에 0을 붙이지 않은 숫자입니다. 매월 첫 릴리스의 PATCH는 0이고 같은 달의 후속 릴리스마다 1씩 올립니다. 예를 들어 2026년 12월의 첫 릴리스는 `2026.12.0`입니다. 앱의 package.json, Cargo.toml과 Cargo.lock, tauri.conf.json, Codex·Claude 플러그인 매니페스트에 같은 버전을 기록합니다.
+CalVer `YYYY.M.PATCH`를 사용합니다. 연도는 네 자리, 월은 앞에 0을 붙이지 않은 숫자입니다. 매월 첫 릴리스의 PATCH는 0이고 같은 달의 후속 릴리스마다 1씩 올립니다. 예를 들어 2026년 12월의 첫 릴리스는 `2026.12.0`, 그달의 다음 릴리스는 `2026.12.1`입니다. 앱의 package.json, Cargo.toml과 Cargo.lock, tauri.conf.json, Codex·Claude 플러그인 매니페스트에 같은 버전을 기록합니다.
 
 위 실행 절차의 의존성을 설치한 뒤 저장소 루트에서 빌드합니다. 업데이트할 때는 실행 중인 앱에서 문서를 저장하고 앱을 종료한 다음 설치합니다.
 
 ```sh
 pnpm release:mac
+# Finder에서 기존 /Applications/fluffy-mind.app을 휴지통으로 옮긴 뒤 설치합니다.
 ditto target/release/bundle/macos/fluffy-mind.app /Applications/fluffy-mind.app
 open /Applications/fluffy-mind.app
 ```

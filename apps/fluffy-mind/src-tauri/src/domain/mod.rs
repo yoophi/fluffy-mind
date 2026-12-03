@@ -15,7 +15,7 @@ pub struct MindMap {
     pub nodes: Vec<Node>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(schemars::JsonSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BranchSide {
     Left,
@@ -30,6 +30,8 @@ pub struct Node {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<BranchSide>,
 }
@@ -58,6 +60,14 @@ impl MindMap {
             }
             if node.title.trim().is_empty() || node.title.chars().count() > MAX_TITLE_LENGTH {
                 return Err("Every node needs a title of at most 160 characters.");
+            }
+            if let Some(color) = &node.color {
+                if !color
+                    .strip_prefix('#')
+                    .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|c| c.is_ascii_hexdigit()))
+                {
+                    return Err("Node color must be a six-digit hex color (#RRGGBB).");
+                }
             }
             if node.side.is_some() && node.parent_id.as_deref() != Some(self.root_id.as_str()) {
                 return Err("Only a branch attached to the root can have a side.");

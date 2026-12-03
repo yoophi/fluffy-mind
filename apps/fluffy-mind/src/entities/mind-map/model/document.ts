@@ -5,6 +5,7 @@ export type MapNode = {
   parentId: string | null;
   title: string;
   note?: string;
+  color?: string;
   side?: BranchSide;
 };
 

@@ -15,8 +15,12 @@ use rmcp::{
         session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
     },
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Emitter, EventTarget};
+use tokio::sync::oneshot;
 
 use crate::{domain::MindMap, infrastructure::DocumentData};
 
@@ -29,6 +33,7 @@ const DEFAULT_ADDR: &str = if cfg!(dev) {
 #[derive(Default)]
 pub struct InitialMaps {
     next_id: AtomicU64,
+    replies: Mutex<HashMap<(String, u64), oneshot::Sender<Result<Value, String>>>>,
     documents: Mutex<HashMap<String, DocumentData>>,
 }
 
@@ -41,6 +46,137 @@ impl InitialMaps {
 #[tauri::command]
 pub fn take_initial_mind_map(window: WebviewWindow) -> Option<DocumentData> {
     window.state::<InitialMaps>().take(window.label())
+}
+
+#[tauri::command]
+pub fn finish_editor_request(window: WebviewWindow, id: u64, result: Value, error: Option<String>) {
+    let state = window.state::<InitialMaps>();
+    if let Some(reply) = state
+        .replies
+        .lock()
+        .unwrap()
+        .remove(&(window.label().to_owned(), id))
+    {
+        let _ = reply.send(error.map_or(Ok(result), Err));
+    };
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct WindowId {
+    window_id: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct UpdateMap {
+    window_id: String,
+    /// Revision returned by get_mind_map.
+    revision: String,
+    document: DocumentData,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct EditNode {
+    window_id: String,
+    revision: String,
+    node_id: String,
+    operation: NodeEdit,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum NodeEdit {
+    Add {
+        parent_id: String,
+        title: String,
+    },
+    Rename {
+        title: String,
+    },
+    SetNote {
+        note: Option<String>,
+    },
+    SetColor {
+        color: Option<String>,
+    },
+    Move {
+        parent_id: String,
+        before_id: Option<String>,
+        side: Option<crate::domain::BranchSide>,
+    },
+}
+
+fn failure(message: impl ToString) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(message.to_string())])
+}
+
+impl FluffyMindServer {
+    async fn editor(&self, label: &str, update: Value) -> Result<Json<Snapshot>, CallToolResult> {
+        if self.app.get_webview_window(label).is_none() {
+            return Err(failure("Unknown window ID."));
+        }
+        let state = self.app.state::<InitialMaps>();
+        let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+        let (send, recv) = oneshot::channel();
+        let key = (label.to_owned(), id);
+        state.replies.lock().unwrap().insert(key.clone(), send);
+        let expires = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+            + 5000;
+        let sent = self.app.emit_to(
+            EventTarget::window(label),
+            "mcp-editor",
+            json!({"id": id, "expires": expires, "update": update}),
+        );
+        let result = match sent {
+            Ok(()) => match tokio::time::timeout(Duration::from_secs(5), recv).await {
+                Ok(Ok(reply)) => reply
+                    .map_err(failure)
+                    .and_then(|value| serde_json::from_value(value).map(Json).map_err(failure)),
+                _ => Err(failure(
+                    "Editor did not respond. Read the window again before retrying.",
+                )),
+            },
+            Err(error) => Err(failure(error)),
+        };
+        state.replies.lock().unwrap().remove(&key);
+        result
+    }
+
+    async fn update(
+        &self,
+        label: &str,
+        revision: &str,
+        map: MindMap,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        map.validate().map_err(failure)?;
+        self.editor(
+            label,
+            json!({"revision": revision, "document": DocumentData::from(&map)}),
+        )
+        .await
+    }
+}
+
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+struct Snapshot {
+    revision: String,
+    document: DocumentData,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct WindowList {
+    window_ids: Vec<String>,
 }
 
 struct FluffyMindServer {
@@ -62,6 +198,86 @@ impl rmcp::ServerHandler for FluffyMindServer {}
 
 #[tool_router]
 impl FluffyMindServer {
+    #[tool(description = "List the IDs of open editor windows.")]
+    async fn list_mind_maps(&self) -> Json<WindowList> {
+        let mut ids: Vec<_> = self.app.webview_windows().into_keys().collect();
+        ids.sort();
+        Json(WindowList { window_ids: ids })
+    }
+
+    #[tool(description = "Read an open window's current document and revision.")]
+    async fn get_mind_map(
+        &self,
+        Parameters(args): Parameters<WindowId>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        self.editor(&args.window_id, Value::Null).await
+    }
+
+    #[tool(
+        description = "Replace a window's map at its last read revision. Returns the updated document and revision."
+    )]
+    async fn update_mind_map(
+        &self,
+        Parameters(args): Parameters<UpdateMap>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        self.update(&args.window_id, &args.revision, args.document.into())
+            .await
+    }
+
+    #[tool(
+        description = "Edit one node at the last read revision. Add, rename, set or clear its Markdown note or title color, or move its subtree to a parent and sibling position."
+    )]
+    async fn edit_node(
+        &self,
+        Parameters(args): Parameters<EditNode>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        let Json(current) = self.editor(&args.window_id, Value::Null).await?;
+        if current.revision != args.revision {
+            return Err(failure("Document changed. Read the window again."));
+        }
+        let mut map = MindMap::from(current.document);
+        if let NodeEdit::Add { parent_id, title } = args.operation {
+            map.nodes.push(crate::domain::Node {
+                id: args.node_id,
+                parent_id: Some(parent_id),
+                title,
+                side: None,
+                note: None,
+                color: None,
+            });
+        } else {
+            let index = map
+                .nodes
+                .iter()
+                .position(|n| n.id == args.node_id)
+                .ok_or_else(|| failure("Unknown node ID."))?;
+            match args.operation {
+                NodeEdit::Rename { title } => map.nodes[index].title = title,
+                NodeEdit::SetNote { note } => {
+                    map.nodes[index].note = note.filter(|s| !s.trim().is_empty())
+                }
+                NodeEdit::SetColor { color } => map.nodes[index].color = color,
+                NodeEdit::Move {
+                    parent_id,
+                    before_id,
+                    side,
+                } => {
+                    let mut node = map.nodes.remove(index);
+                    let at = match before_id {
+                        Some(id) => map.nodes.iter().position(|n| n.id == id && n.parent_id.as_ref() == Some(&parent_id))
+                            .ok_or_else(|| failure("beforeId must identify a sibling under the destination parent."))?,
+                        None => map.nodes.len(),
+                    };
+                    node.parent_id = Some(parent_id);
+                    node.side = side;
+                    map.nodes.insert(at, node);
+                }
+                NodeEdit::Add { .. } => unreachable!(),
+            }
+        }
+        self.update(&args.window_id, &args.revision, map).await
+    }
+
     #[tool(description = "Read the agent guide bundled with this version of fluffy-mind.")]
     async fn get_instructions(&self) -> String {
         include_str!("../../../../../plugins/fluffy-mind/skills/fluffy-mind/SKILL.md").to_owned()

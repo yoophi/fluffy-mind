@@ -23,6 +23,9 @@ struct NodeData {
     /// Optional Markdown note attached to this topic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+    /// Optional title color in #RRGGBB format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Optional canvas side for a direct child of the root. Defaults to right.
     side: Option<SideData>,
@@ -48,6 +51,7 @@ impl From<DocumentData> for MindMap {
                     parent_id: node.parent_id,
                     title: node.title,
                     note: node.note,
+                    color: node.color,
                     side: node.side.map(|side| match side {
                         SideData::Left => BranchSide::Left,
                         SideData::Right => BranchSide::Right,
@@ -71,6 +75,7 @@ impl From<&MindMap> for DocumentData {
                     parent_id: node.parent_id.clone(),
                     title: node.title.clone(),
                     note: node.note.clone(),
+                    color: node.color.clone(),
                     side: node.side.map(|side| match side {
                         BranchSide::Left => SideData::Left,
                         BranchSide::Right => SideData::Right,

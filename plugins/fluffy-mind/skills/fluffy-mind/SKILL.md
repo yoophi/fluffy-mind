@@ -1,6 +1,6 @@
 ---
 name: fluffy-mind
-description: Create an editable mind map in the fluffy-mind desktop app when the user asks to show a topic, project, or session summary as a mind map.
+description: Create or update editable maps in fluffy-mind when the user asks to display a mind map, edit topics or Markdown notes, style nodes, or rearrange branches.
 ---
 
 # fluffy-mind
@@ -10,5 +10,23 @@ When asked to show a mind map in the app, connect to its local HTTP MCP server a
 1. Put the main topic in the root. Group related ideas into branches and use short titles in the user's language.
 2. Call `create_mind_map` once with `version: 1`, a `rootId`, and an ordered `nodes` array. Give every node a unique ID and a title. Set the root's `parentId` to null and every other node's `parentId` to its parent's ID. Use `side` only on direct children of the root.
 3. Check the result for `windowId` and `nodeCount`. Each successful call opens a new unsaved document. The user can edit it and save with ⌘S or Ctrl+S.
+
+## Edit an existing window
+
+Use the returned `windowId`, or use `list_mind_maps` and inspect candidate windows with `get_mind_map`. Read the target window to get its live `document` and `revision`. Pass this revision to each edit and use the revision in the result for the next edit. If the revision is stale, read again and reconcile the requested change with the user's edits. If the editor is busy, let the user finish the active edit.
+
+Call `edit_node` with `windowId`, `revision`, `nodeId`, and one `operation`. Use a fresh node ID for an addition. The following examples show the operation object.
+
+| Action | Operation |
+| --- | --- |
+| Add a child | `{"type":"add","parentId":"root","title":"Milestone"}` |
+| Change a title | `{"type":"rename","title":"First milestone"}` |
+| Add or replace a Markdown note | `{"type":"set_note","note":"**Owner**: Mina"}` |
+| Delete a note | `{"type":"set_note","note":null}` |
+| Set the canvas title color | `{"type":"set_color","color":"#3584E4"}` |
+| Restore the default title color | `{"type":"set_color","color":null}` |
+| Move a subtree before a sibling | `{"type":"move","parentId":"root","side":"left","beforeId":"review"}` |
+
+Omit `beforeId` to append. Set `side` only when moving directly under the root. The canvas calculates coordinates from the tree. For a multi-node update, edit the document returned by `get_mind_map` and pass the complete document with its `windowId` and `revision` to `update_mind_map`. Keep unrelated nodes, notes, and colors. Changes appear in the existing window and can be saved with ⌘S or Ctrl+S.
 
 If the connection fails, check that fluffy-mind is running and the client is using its endpoint. The installed app uses port 7441 and the development app uses port 7442 by default.

@@ -89,6 +89,7 @@ fn main() {
             inbound::save_mind_map,
             inbound::export_markdown,
             inbound::set_original_export_available,
+            mcp::finish_editor_request,
             mcp::take_initial_mind_map
         ])
         .build(tauri::generate_context!())
