@@ -16,7 +16,6 @@ use rmcp::{
     },
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri::{Emitter, EventTarget};
@@ -53,8 +52,28 @@ pub struct InitialMap {
     view: CanvasView,
 }
 
+#[derive(Serialize)]
+struct EditorUpdate<'a> {
+    revision: &'a str,
+    document: DocumentData,
+}
+
+#[derive(Clone, Serialize)]
+struct EditorRequest<'a> {
+    id: u64,
+    expires: u64,
+    update: Option<&'a EditorUpdate<'a>>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum EditorReply {
+    Ok { snapshot: Snapshot },
+    Error { message: String },
+}
+
 /// Pending editor replies keyed by (window label, request ID).
-type Replies = HashMap<(String, u64), oneshot::Sender<Result<Value, String>>>;
+type Replies = HashMap<(String, u64), oneshot::Sender<EditorReply>>;
 
 /// MCP server state: documents waiting for new windows and editor requests awaiting replies.
 #[derive(Default)]
@@ -77,15 +96,15 @@ pub fn take_initial_mind_map(window: WebviewWindow) -> Option<InitialMap> {
 }
 
 #[tauri::command]
-pub fn finish_editor_request(window: WebviewWindow, id: u64, result: Value, error: Option<String>) {
+pub fn finish_editor_request(window: WebviewWindow, id: u64, reply: EditorReply) {
     let state = window.state::<McpState>();
-    if let Some(reply) = state
+    if let Some(sender) = state
         .replies
         .lock()
         .unwrap()
         .remove(&(window.label().to_owned(), id))
     {
-        let _ = reply.send(error.map_or(Ok(result), Err));
+        let _ = sender.send(reply);
     };
 }
 
@@ -146,7 +165,11 @@ fn failure(message: impl ToString) -> CallToolResult {
 }
 
 impl FluffyMindServer {
-    async fn editor(&self, label: &str, update: Value) -> Result<Json<Snapshot>, CallToolResult> {
+    async fn editor(
+        &self,
+        label: &str,
+        update: Option<EditorUpdate<'_>>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
         if self.app.get_webview_window(label).is_none() {
             return Err(failure("Unknown window ID."));
         }
@@ -163,13 +186,16 @@ impl FluffyMindServer {
         let sent = self.app.emit_to(
             EventTarget::window(label),
             "mcp-editor",
-            json!({"id": id, "expires": expires, "update": update}),
+            EditorRequest {
+                id,
+                expires,
+                update: update.as_ref(),
+            },
         );
         let result = match sent {
             Ok(()) => match tokio::time::timeout(Duration::from_secs(5), recv).await {
-                Ok(Ok(reply)) => reply
-                    .map_err(failure)
-                    .and_then(|value| serde_json::from_value(value).map(Json).map_err(failure)),
+                Ok(Ok(EditorReply::Ok { snapshot })) => Ok(Json(snapshot)),
+                Ok(Ok(EditorReply::Error { message })) => Err(failure(message)),
                 _ => Err(failure(
                     "Editor did not respond. Read the window again before retrying.",
                 )),
@@ -189,14 +215,17 @@ impl FluffyMindServer {
         map.validate().map_err(failure)?;
         self.editor(
             label,
-            json!({"revision": revision, "document": DocumentData::from(&map)}),
+            Some(EditorUpdate {
+                revision,
+                document: DocumentData::from(&map),
+            }),
         )
         .await
     }
 }
 
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
-struct Snapshot {
+pub struct Snapshot {
     revision: String,
     document: DocumentData,
 }
@@ -238,7 +267,7 @@ impl FluffyMindServer {
         &self,
         Parameters(args): Parameters<WindowId>,
     ) -> Result<Json<Snapshot>, CallToolResult> {
-        self.editor(&args.window_id, Value::Null).await
+        self.editor(&args.window_id, None).await
     }
 
     #[tool(
@@ -259,7 +288,7 @@ impl FluffyMindServer {
         &self,
         Parameters(args): Parameters<EditNode>,
     ) -> Result<Json<Snapshot>, CallToolResult> {
-        let Json(current) = self.editor(&args.window_id, Value::Null).await?;
+        let Json(current) = self.editor(&args.window_id, None).await?;
         if current.revision != args.revision {
             return Err(failure("Document changed. Read the window again."));
         }

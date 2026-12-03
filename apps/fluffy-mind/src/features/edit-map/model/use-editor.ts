@@ -7,11 +7,13 @@ import {
   newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type MindMap,
 } from "../../../entities/mind-map";
 
+type EditorSnapshot = { revision: string; document: MindMap };
 type EditorRequest = {
   id: number;
   expires: number;
-  update: { revision: string; document: MindMap } | null;
+  update: EditorSnapshot | null;
 };
+type EditorReply = { status: "ok"; snapshot: EditorSnapshot } | { status: "error"; message: string };
 
 /** Where a title is being edited: on the canvas or in the outline. */
 export type EditSurface = "canvas" | "outline";
@@ -114,8 +116,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   const revision = useMemo(() => crypto.randomUUID(), [map]);
   const handleMcp = useRef<((request: EditorRequest) => void) | null>(null);
   handleMcp.current = ({ id, expires, update }) => {
-    let result = null;
-    let error = null;
+    let reply: EditorReply;
     try {
       if (Date.now() >= expires) throw new Error("Request expired.");
       if (busy.current || editing || noteDraft.current) throw new Error("Editor is busy. Finish the current edit and retry.");
@@ -126,11 +127,11 @@ export function useEditor(initialMap: MindMap | null = null) {
           setSelected(current => update.document.nodes.some(n => n.id === current) ? current : update.document.rootId);
         });
       }
-      result = liveMap.current;
+      reply = { status: "ok", snapshot: liveMap.current };
     } catch (cause) {
-      error = String(cause);
+      reply = { status: "error", message: String(cause) };
     }
-    void invoke("finish_editor_request", { id, result, error }).catch(cause => setError(String(cause)));
+    void invoke("finish_editor_request", { id, reply }).catch(cause => setError(String(cause)));
   };
   const liveMap = useRef({ document: map, revision });
   liveMap.current = { document: map, revision };
