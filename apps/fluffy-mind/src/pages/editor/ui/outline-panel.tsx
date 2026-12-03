@@ -84,32 +84,43 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
   }
 
   function handleRowKey(event: ReactKeyboardEvent<HTMLButtonElement>, node: PlacedNode, index: number) {
-    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey) return;
+    const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
+    if (event.altKey && (!arrow || event.shiftKey)) return;
     if (event.shiftKey && event.key !== "Tab") return;
-    if (!["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(event.key)) return;
+    if (!arrow && event.key !== "Tab" && event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
-    const above = layout.nodes[index - 1];
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      const next = event.key === "ArrowUp" ? above : layout.nodes[index + 1];
+    if (arrow && !event.altKey) {
+      const next = layout.nodes[index + (event.key === "ArrowUp" ? -1 : 1)];
       if (next) {
         select(next.id);
         focusRow(next.id);
       }
-    } else if (event.key === "Enter") {
-      edit(node.id);
-    } else if (node.parentId !== null) {
-      if (event.shiftKey) {
-        const parent = layout.byId.get(node.parentId)!;
-        if (parent.parentId === null) return;
-        const nextSibling = layout.nodes.slice(index + 1).find(item => item.parentId === parent.parentId);
-        flushSync(() => move(node.id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
-      } else {
-        if (!above || above.id === node.parentId) return;
-        flushSync(() => move(node.id, above.id, above.direction, null));
-      }
-      focusRow(node.id);
+      return;
     }
+    if (event.key === "Enter") return edit(node.id);
+    if (node.parentId === null) return;
+    // Subtrees follow their node because the layout is built from parentId.
+    const siblings = layout.nodes.filter(item => item.parentId === node.parentId);
+    const at = siblings.indexOf(node);
+    if (event.altKey) {
+      const up = event.key === "ArrowUp";
+      if (up ? at === 0 : at === siblings.length - 1) return;
+      const beforeId = up ? siblings[at - 1].id : siblings[at + 2]?.id ?? null;
+      flushSync(() => move(node.id, node.parentId!, node.direction, beforeId));
+    } else if (event.shiftKey) {
+      const parent = layout.byId.get(node.parentId)!;
+      if (parent.parentId === null) return;
+      const nextSibling = layout.nodes.slice(index + 1).find(item => item.parentId === parent.parentId);
+      flushSync(() => move(node.id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
+    } else {
+      // Indent under the previous sibling, not the deepest row above, so the subtree shifts by one level.
+      const sibling = siblings[at - 1];
+      if (!sibling) return;
+      flushSync(() => move(node.id, sibling.id, sibling.direction, null));
+    }
+    focusRow(node.id);
   }
 
   function cancel() {
