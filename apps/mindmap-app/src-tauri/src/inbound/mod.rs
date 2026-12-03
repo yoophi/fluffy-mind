@@ -61,7 +61,7 @@ pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocumen
             .file()
             .set_parent(&window)
             .set_title("Open mind map")
-            .add_filter("Mindmap document", &["json"])
+            .add_filter("fluffy-mind document", &["json"])
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -94,7 +94,7 @@ pub async fn save_mind_map(
             .file()
             .set_parent(&window)
             .set_title("Save mind map")
-            .add_filter("Mindmap document", &["json"])
+            .add_filter("fluffy-mind document", &["json"])
             .set_file_name("Untitled.mindmap.json");
         let Some(selected) = dialog.blocking_save_file() else {
             return Ok(None);

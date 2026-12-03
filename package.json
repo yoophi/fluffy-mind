@@ -1,12 +1,12 @@
 {
-  "name": "mindmap-workspace",
+  "name": "fluffy-mind-workspace",
   "private": true,
   "packageManager": "pnpm@9.10.0",
   "scripts": {
-    "dev": "pnpm --filter @yoophi/mindmap-app tauri:dev",
-    "build": "pnpm --filter @yoophi/mindmap-app build",
-    "check-types": "pnpm --filter @yoophi/mindmap-app check-types",
-    "storybook": "pnpm --filter @yoophi/mindmap-app storybook",
+    "dev": "pnpm --filter @yoophi/fluffy-mind tauri:dev",
+    "build": "pnpm --filter @yoophi/fluffy-mind build",
+    "check-types": "pnpm --filter @yoophi/fluffy-mind check-types",
+    "storybook": "pnpm --filter @yoophi/fluffy-mind storybook",
     "test": "cargo gc test --locked --workspace"
   }
 }

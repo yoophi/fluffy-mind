@@ -1,5 +1,5 @@
 [package]
-name = "mindmap-app"
+name = "fluffy-mind"
 version = "0.1.0"
 description = "A local mind map editor"
 edition = "2021"

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mindmap",
+  "productName": "fluffy-mind",
   "version": "0.1.0",
   "identifier": "com.yoophi.mindmap-app",
   "build": {
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Mindmap", "width": 1240, "height": 800, "minWidth": 760, "minHeight": 520 }
+      { "title": "fluffy-mind", "width": 1240, "height": 800, "minWidth": 760, "minHeight": 520 }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"

@@ -55,7 +55,7 @@ fn main() {
         .manage(mcp::InitialMaps::default())
         .setup(|app| {
             if let Err(error) = mcp::start(app.handle()) {
-                eprintln!("Could not start Mindmap MCP server: {error}");
+                eprintln!("Could not start fluffy-mind MCP server: {error}");
             }
             Ok(())
         })
@@ -71,7 +71,7 @@ fn main() {
             mcp::take_initial_mind_map
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build Mindmap")
+        .expect("failed to build fluffy-mind")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let windows = app.webview_windows();

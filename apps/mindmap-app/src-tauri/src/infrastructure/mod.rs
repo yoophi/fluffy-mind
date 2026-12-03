@@ -33,7 +33,7 @@ impl DocumentStore for JsonFileStore {
         }
         serde_json::from_slice::<DocumentData>(&contents)
             .map(Into::into)
-            .map_err(|error| format!("The file is not a valid Mindmap document: {error}"))
+            .map_err(|error| format!("The file is not a valid fluffy-mind document: {error}"))
     }
 
     fn write(&self, document: &MindMap) -> Result<(), String> {

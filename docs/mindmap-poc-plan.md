@@ -25,5 +25,5 @@
 ## 실행
 
 ```sh
-pnpm --filter @yoophi/mindmap-app tauri:dev
+pnpm --filter @yoophi/fluffy-mind tauri:dev
 ```

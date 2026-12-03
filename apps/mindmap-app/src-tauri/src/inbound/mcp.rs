@@ -43,7 +43,7 @@ pub fn take_initial_mind_map(window: WebviewWindow) -> Option<DocumentData> {
     window.state::<InitialMaps>().take(window.label())
 }
 
-struct MindmapServer {
+struct FluffyMindServer {
     app: AppHandle,
 }
 
@@ -54,13 +54,13 @@ struct CreatedMap {
     node_count: usize,
 }
 
-#[tool_handler(name = "mindmap")]
-impl rmcp::ServerHandler for MindmapServer {}
+#[tool_handler(name = "fluffy-mind")]
+impl rmcp::ServerHandler for FluffyMindServer {}
 
 #[tool_router]
-impl MindmapServer {
+impl FluffyMindServer {
     #[tool(
-        description = "Create a new unsaved mind map and open it in its own editable Mindmap window. Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
+        description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
     )]
     async fn create_mind_map(
         &self,
@@ -105,11 +105,12 @@ fn open_map_window(app: &AppHandle, map: &MindMap) -> tauri::Result<CreatedMap> 
 }
 
 pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let address: SocketAddr = std::env::var("MINDMAP_MCP_ADDR")
+    let address: SocketAddr = std::env::var("FLUFFY_MIND_MCP_ADDR")
+        .or_else(|_| std::env::var("MINDMAP_MCP_ADDR"))
         .unwrap_or_else(|_| DEFAULT_ADDR.into())
         .parse()?;
     if !address.ip().is_loopback() {
-        return Err("MINDMAP_MCP_ADDR must use a loopback IP address.".into());
+        return Err("The MCP address must use a loopback IP address.".into());
     }
     let listener = TcpListener::bind(address)?;
     listener.set_nonblocking(true)?;
@@ -121,7 +122,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .enforce_origin_validation()
         .with_allowed_hosts(["localhost".to_owned(), address.ip().to_string()]);
     let service = StreamableHttpService::new(
-        move || Ok(MindmapServer { app: app.clone() }),
+        move || Ok(FluffyMindServer { app: app.clone() }),
         LocalSessionManager::default().into(),
         config,
     );
@@ -134,7 +135,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
         .await;
         if let Err(error) = result {
-            eprintln!("Mindmap MCP server stopped: {error}");
+            eprintln!("fluffy-mind MCP server stopped: {error}");
         }
     });
     Ok(())
