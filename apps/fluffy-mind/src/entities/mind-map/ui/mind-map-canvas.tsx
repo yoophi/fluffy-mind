@@ -131,10 +131,17 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
 
   useEffect(() => {
     if (!area.current) return;
+    let previousWidth: number | undefined;
     const observer = new ResizeObserver(([{ contentRect }]) => {
-      if (contentRect.width > 0 && contentRect.height > 0) {
-        setSize({ width: contentRect.width, height: contentRect.height });
+      const { width, height } = contentRect;
+      if (width <= 0 || height <= 0) return;
+      // Restore the document viewport on first measurement, then fit when panels resize.
+      if (previousWidth !== undefined && width !== previousWidth) {
+        setRestoreView(false);
+        setView(null);
       }
+      previousWidth = width;
+      setSize({ width, height });
     });
     observer.observe(area.current);
     return () => observer.disconnect();
