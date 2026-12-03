@@ -1,5 +1,6 @@
 import { Button } from "@yoophi/ui/components/button";
 import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
+import { flushSync } from "react-dom";
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide } from "../model/document";
@@ -27,7 +28,7 @@ type Props = {
   editingId: string | null;
   disabled?: boolean;
   onOpenNote?: (id: string) => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, view: CanvasView) => void;
   onEdit: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onCancelEdit: () => void;
@@ -296,7 +297,7 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
     if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return;
     const target = findDrop(current.node, x, y);
     if (target.kind === "invalid") return;
-    onSelect(current.node.id);
+    onSelect(current.node.id, tree ? "node_graph" : "mind_map");
     if (target.kind === "parent") {
       onMove(current.node.id, target.id, target.side, null);
     } else if (target.kind === "sibling") {
@@ -367,13 +368,12 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                   onBlur={event => onRename(node.id, event.currentTarget.value)}
                   onKeyDown={event => {
                     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      onCancelEdit();
-                    }
+                    if (event.key !== "Escape" && (event.key !== "Enter" || event.shiftKey)) return;
+                    event.preventDefault();
+                    const surface = event.currentTarget.closest("[data-node-tree]");
+                    const form = event.currentTarget.form;
+                    flushSync(() => { if (event.key === "Escape") onCancelEdit(); else form?.requestSubmit(); });
+                    surface?.querySelector<HTMLElement>(`.mindmap-topic-select[data-node-id="${CSS.escape(node.id)}"]`)?.focus();
                   }}
                 />
               </form>;
@@ -389,7 +389,15 @@ function CanvasSurface({ tree, layout: source, initialLayout, snapshot, selected
                   disabled={disabled}
                   title={node.title}
                   onClick={(event) => {
-                    if (event.detail === 0 || !ignorePointerClick.current) onSelect(node.id);
+                    if (event.detail !== 0 && ignorePointerClick.current) return;
+                    // WebKit doesn't focus a button on mouse click; the mind map keeps keyboard focus on the topic.
+                    if (!tree) event.currentTarget.focus({ preventScroll: true });
+                    onSelect(node.id, tree ? "node_graph" : "mind_map");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    event.preventDefault();
+                    onEdit(node.id);
                   }}
                   onDoubleClick={() => {
                     if (!ignorePointerClick.current) onEdit(node.id);

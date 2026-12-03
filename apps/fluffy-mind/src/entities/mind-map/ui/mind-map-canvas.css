@@ -49,7 +49,8 @@
 .mindmap-node-title { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mindmap-node[data-selected="true"] .mindmap-node-title,
 .mindmap-node:hover .mindmap-node-title { color: var(--primary); text-decoration: underline dotted; text-underline-offset: 3px; }
-.mindmap-node:focus-visible { outline: 2px dashed var(--ring); outline-offset: 2px; }
+/* Topics are focused from a mouse click, which WebKit does not count as :focus-visible. */
+.mindmap-node:is(:focus-visible, :has(> .mindmap-topic-select:focus)) { outline: 2px dashed var(--ring); outline-offset: 2px; }
 form.mindmap-node .mindmap-node-title { visibility: hidden; }
 .mindmap-node textarea {
   position: absolute;

@@ -146,11 +146,11 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     editingId={editor.editing?.surface === "canvas" ? editor.editing.id : null}
                     disabled={editor.pending}
                     onOpenNote={id => openNote(id, "view")}
-                    onSelect={id => {
+                    onSelect={(id, view) => {
                       if (id !== editor.selected.id) { editor.commitNote(); setNotePanel(null); }
                       editor.select(id);
-                      // Hand keyboard control to the outline row; canvas topics have no key handling.
-                      document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
+                      // The node graph hands keyboard control to the outline row; the mind map keeps it on the topic.
+                      if (view === "node_graph") document.querySelector<HTMLElement>(`.editor-outline li[data-row-id="${CSS.escape(id)}"] > button:first-child`)?.focus();
                     }}
                     onEdit={editor.edit}
                     onRename={editor.rename}
