@@ -3,7 +3,7 @@ import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-
 import { flushSync } from "react-dom";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
-import type { BranchSide } from "../model/document";
+import type { BranchSide, MoveTarget } from "../model/document";
 import { canMoveTo, layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import { animateNodeTree, treeRadius } from "../model/tree-layout";
 import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
@@ -17,7 +17,7 @@ type Gesture =
   | { kind: "node"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean };
 type DropTarget =
   | { kind: "parent" | "invalid"; id: string; side: BranchSide }
-  | { kind: "sibling"; parentId: string; side: BranchSide; beforeId: string | null; x: number; y: number; width: number };
+  | ({ kind: "sibling"; x: number; y: number; width: number } & MoveTarget);
 
 export type CanvasView = "mind_map" | "node_graph";
 
@@ -34,7 +34,7 @@ type Props = {
   onInsert?: (sibling: boolean) => void;
   onRename: (id: string, title: string) => void;
   onCancelEdit: () => void;
-  onMove: (id: string, parentId: string, side: BranchSide, beforeId: string | null) => void;
+  onMove: (id: string, target: MoveTarget) => void;
 };
 
 function fit(size: Size, layout: MapLayout): View {
@@ -337,9 +337,9 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     if (target.kind === "invalid") return;
     onSelect(current.node.id, nodeGraph ? "node_graph" : "mind_map");
     if (target.kind === "parent") {
-      onMove(current.node.id, target.id, target.side, null);
+      onMove(current.node.id, { parentId: target.id, side: target.side, beforeId: null });
     } else if (target.kind === "sibling") {
-      onMove(current.node.id, target.parentId, target.side, target.beforeId);
+      onMove(current.node.id, target);
     }
   }
 

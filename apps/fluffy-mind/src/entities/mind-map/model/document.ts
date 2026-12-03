@@ -1,4 +1,6 @@
 export type BranchSide = "left" | "right";
+/** Where a moved subtree lands: under `parentId`, before `beforeId` (null appends). `side` matters only under the root. */
+export type MoveTarget = { parentId: string; side: BranchSide; beforeId: string | null };
 
 export type MapNode = {
   id: string;

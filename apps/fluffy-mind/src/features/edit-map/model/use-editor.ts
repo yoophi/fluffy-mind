@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   canMoveTo, demoMap, layoutMap, maxDepth, maxNodes, maxTitleLength,
-  newMap, openDocument, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type BranchSide, type MindMap,
+  newMap, openDocument, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorRequest = {
@@ -217,7 +217,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     }
   }
 
-  function move(id: string, parentId: string, side: BranchSide, beforeId: string | null, order: "branch" | "outline" = "branch") {
+  function move(id: string, { parentId, side, beforeId }: MoveTarget, surface: EditSurface = "canvas") {
     if (busy.current) return;
     const node = layout.byId.get(id);
     const parent = layout.byId.get(parentId);
@@ -226,7 +226,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     const rootBranch = parentId === map.rootId;
     const direction = rootBranch ? side : parent.direction;
     const siblings = layout.nodes.filter((candidate) =>
-      candidate.parentId === parentId && (order === "outline" || candidate.direction === direction),
+      candidate.parentId === parentId && (surface === "outline" || candidate.direction === direction),
     );
     const currentIndex = siblings.findIndex((candidate) => candidate.id === id);
     if (currentIndex >= 0 && node.direction === direction && (siblings[currentIndex + 1]?.id ?? null) === beforeId) return;

@@ -118,7 +118,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
               disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} insert={() => editor.insert(true, "outline")} openNote={openNote}
               editingId={editor.editing?.surface === "outline" ? editor.editing.id : null}
               rename={editor.rename} cancelEdit={editor.cancelEdit}
-              move={(id, parent, side, before) => editor.move(id, parent, side, before, "outline")} />
+              move={(id, target) => editor.move(id, target, "outline")} />
           ),
         }}
         rightPanel={{

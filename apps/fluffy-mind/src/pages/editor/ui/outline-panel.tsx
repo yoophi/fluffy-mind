@@ -3,7 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
 import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, type BranchSide, type MapLayout, type MapNode } from "../../../entities/mind-map";
+import { canMoveTo, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
 import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
 
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
   rename: (id: string, title: string) => void;
   cancelEdit: () => void;
   openNote: (id: string, mode: "edit" | "view") => void;
-  move: (id: string, parentId: string, side: BranchSide, beforeId: string | null) => void;
+  move: (id: string, target: MoveTarget) => void;
   ref?: Ref<OutlineHandle>;
 };
 /** Lets the page hand keyboard focus to a row without knowing the outline's markup. */
@@ -52,7 +52,7 @@ function dropAt(list: HTMLElement, layout: MapLayout, id: string, x: number, y: 
     beforeId = siblings[siblings.findIndex(item => item.id === target.id) + 1]?.id ?? null;
   }
   const side = placement === "inside" || source.parentId === parent.id ? source.direction : target.direction;
-  return { marker: { rowId: markerId, placement } as Marker, parentId: parent.id, side, beforeId };
+  return { marker: { rowId: markerId, placement } as Marker, target: { parentId: parent.id, side, beforeId } satisfies MoveTarget };
 }
 
 const NotePreview = lazy(() => import("./note-preview"));
@@ -121,17 +121,17 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
       const up = key === "ArrowUp";
       if (up ? at === 0 : at === siblings.length - 1) return true;
       const beforeId = up ? siblings[at - 1].id : siblings[at + 2]?.id ?? null;
-      flushSync(() => move(id, node.parentId!, node.direction, beforeId));
+      flushSync(() => move(id, { parentId: node.parentId!, side: node.direction, beforeId }));
     } else if (shift) {
       const parent = layout.byId.get(node.parentId)!;
       if (parent.parentId === null) return true;
       const nextSibling = layout.nodes.slice(index + 1).find(item => item.parentId === parent.parentId);
-      flushSync(() => move(id, parent.parentId!, parent.direction, nextSibling?.id ?? null));
+      flushSync(() => move(id, { parentId: parent.parentId!, side: parent.direction, beforeId: nextSibling?.id ?? null }));
     } else {
       // Indent under the previous sibling, not the deepest row above, so the subtree shifts by one level.
       const sibling = siblings[at - 1];
       if (!sibling) return true;
-      flushSync(() => move(id, sibling.id, sibling.direction, null));
+      flushSync(() => move(id, { parentId: sibling.id, side: sibling.direction, beforeId: null }));
     }
     focusRow(id);
     return true;
@@ -195,8 +195,8 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
         const drop = suppressClick.current && dropAt(event.currentTarget, layout, p.id, event.clientX, event.clientY);
         cancel();
         // A jittery click that crossed the drag threshold but dropped nowhere stays a click.
-        suppressClick.current = Boolean(drop && drop.parentId);
-        if (drop && drop.parentId) move(p.id, drop.parentId, drop.side!, drop.beforeId ?? null);
+        suppressClick.current = Boolean(drop && drop.target);
+        if (drop && drop.target) move(p.id, drop.target);
       }}>
       {layout.nodes.map(node => <li key={node.id} data-row-id={node.id}
         data-drop={marker?.rowId === node.id ? marker.placement : undefined}
