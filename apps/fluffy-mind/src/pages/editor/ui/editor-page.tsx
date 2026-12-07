@@ -155,6 +155,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
               {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}
               {editor.selectedId && <ResizablePanel id="inspector" defaultSize="30%" minSize="210px" maxSize="50%">
                 <NodeInspector editor={editor} noteMode={showNote ? notePanel.mode : "view"} noteFocus={noteFocus}
+                  focusTopic={() => outline.current?.focusRow(editor.selected.id)}
                   onNoteMode={mode => openNote(editor.selected.id, mode)} deselect={() => selectOutline(null)} />
               </ResizablePanel>}
             </ResizablePanelGroup>
