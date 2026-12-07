@@ -7,12 +7,13 @@ import type { NoteMode } from "./note-panel";
 
 const NotePanel = lazy(() => import("./note-panel"));
 
-export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselect }: {
+export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselect, focusTopic }: {
   editor: ReturnType<typeof useEditor>;
   noteMode: NoteMode;
   noteFocus: number;
   onNoteMode: (mode: NoteMode) => void;
   deselect: () => void;
+  focusTopic: () => void;
 }) {
   const titleInput = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -42,6 +43,7 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
           e.preventDefault();
           e.stopPropagation();
           e.currentTarget.blur();
+          focusTopic();
         }} /></label>
       <label>작업 상태<TaskStatusControl node={editor.selected} change={editor.changeStatus} /></label>
       <label>제목 색상<span className="inspector-color"><input type="color" aria-label="제목 색상" value={editor.selected.color ?? "#202020"}
