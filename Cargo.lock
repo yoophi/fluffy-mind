@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "fluffy-mind"
-version = "2026.12.4"
+version = "2026.12.5"
 dependencies = [
  "axum",
  "pulldown-cmark",
