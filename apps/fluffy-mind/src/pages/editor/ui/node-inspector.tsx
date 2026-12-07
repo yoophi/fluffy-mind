@@ -1,0 +1,64 @@
+import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import { PanelRightClose } from "lucide-react";
+import { canMoveTo, ChildProgress, maxTitleLength, TaskStatusControl } from "../../../entities/mind-map";
+import type { useEditor } from "../../../features/edit-map";
+import type { NoteMode } from "./note-panel";
+
+const NotePanel = lazy(() => import("./note-panel"));
+
+export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselect }: {
+  editor: ReturnType<typeof useEditor>;
+  noteMode: NoteMode;
+  noteFocus: number;
+  onNoteMode: (mode: NoteMode) => void;
+  deselect: () => void;
+}) {
+  const titleInput = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const input = titleInput.current;
+    if (!editor.editing || !input) return;
+    input.focus();
+    if (editor.editing.seed === undefined) input.select();
+    else {
+      input.value = editor.editing.seed;
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }, [editor.editing]);
+
+  return (
+    <aside className="node-inspector" aria-label="인스펙터" inert={editor.pending || undefined}>
+      <header><h2>인스펙터</h2><button type="button" aria-label="선택 해제" onClick={deselect}><PanelRightClose size={17} /></button></header>
+      <label>제목<textarea key={JSON.stringify([editor.selected.id, editor.selected.title])} ref={titleInput}
+        data-inspector-title rows={2} defaultValue={editor.selected.title}
+        onBlur={e => {
+          editor.rename(editor.selected.id, e.currentTarget.value);
+          e.currentTarget.value = Array.from(e.currentTarget.value.trim()).slice(0, maxTitleLength).join("") || editor.selected.title;
+        }}
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+          if (e.key === "Escape") e.currentTarget.value = editor.selected.title;
+          else if (e.key !== "Enter" || e.shiftKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+        }} /></label>
+      <label>작업 상태<TaskStatusControl node={editor.selected} change={editor.changeStatus} /></label>
+      <label>제목 색상<span className="inspector-color"><input type="color" aria-label="제목 색상" value={editor.selected.color ?? "#202020"}
+        onChange={e => editor.changeColor(editor.selected.id, e.target.value)} />
+        <button type="button" disabled={!editor.selected.color} onClick={() => editor.changeColor(editor.selected.id)}>기본색</button></span></label>
+      {editor.selected.parentId && <label>부모 토픽<select value={editor.selected.parentId}
+        onChange={e => editor.move(editor.selected.id, { parentId: e.target.value, side: editor.selected.direction, beforeId: null })}>
+        {editor.layout.nodes.filter(node => canMoveTo(editor.layout, editor.selected, node)).map(node =>
+          <option key={node.id} value={node.id}>{node.title}</option>)}
+      </select></label>}
+      {editor.selected.parentId === editor.map.rootId && <label>가지 방향<select value={editor.selected.direction}
+        onChange={e => editor.move(editor.selected.id, { parentId: editor.map.rootId, side: e.target.value === "left" ? "left" : "right", beforeId: null })}>
+        <option value="left">왼쪽</option><option value="right">오른쪽</option>
+      </select></label>}
+      {editor.selected.taskTotal > Number(!!editor.selected.status) && <div className="inspector-progress">하위 작업 <ChildProgress node={editor.selected} /></div>}
+      <Suspense fallback={null}><NotePanel key={editor.selected.id} node={editor.selected} mode={noteMode}
+        focusRequest={noteFocus} setMode={onNoteMode}
+        change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense>
+    </aside>
+  );
+}

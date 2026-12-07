@@ -18,7 +18,7 @@ macOS 기준으로 적었습니다. Windows와 Linux에서는 `⌘` 대신 `Ctrl
 |---|---|
 | `⌥Enter` | 자식 노드 추가 |
 | `⇧Enter` | 형제 노드 추가 |
-| `F2` | 이름 편집. 아웃라인에 포커스가 있으면 아웃라인에서 편집 |
+| `F2` | 오른쪽 인스펙터에서 제목 편집 |
 | `Delete` / `Backspace` | 노드 삭제 (루트는 삭제할 수 없음) |
 | `⌘Enter` | 노트 편집기 열기. 아웃라인 행에 포커스가 있으면 그 행의 노트를 엽니다 |
 
@@ -36,7 +36,7 @@ macOS 기준으로 적었습니다. Windows와 Linux에서는 `⌘` 대신 `Ctrl
 | `⌥↑` / `⌥↓` | 같은 부모 아래에서 위·아래 형제와 자리 바꾸기 |
 | `Esc` | 드래그 중이면 이동 취소 |
 
-아웃라인에서 시작한 추가(`Enter`, `⇧Enter`, `⌥Enter`)와 이름 편집(`F2`, 더블클릭)은 아웃라인 행에서 열리고, 포커스도 사이드바에 남습니다.
+노드를 선택하면 오른쪽 인스펙터가 열립니다. 노드 추가, 더블클릭, F2, 글자 입력으로 인스펙터의 제목에 포커스를 옮깁니다.
 
 `Tab`, `⇧Tab`, `⌥↑`, `⌥↓`로 옮기면 하위 노드도 함께 움직입니다.
 
@@ -61,16 +61,7 @@ macOS 기준으로 적었습니다. Windows와 Linux에서는 `⌘` 대신 `Ctrl
 
 ## 이름 편집 중
 
-캔버스와 아웃라인 모두 같습니다. 마인드맵에서 `←` / `→`는 이름 안에서 커서를 옮기고, 커서가 이미 맨 앞(`←`)이나 맨 끝(`→`)이면 확정하고 노드를 이동합니다.
-
-| 단축키 | 동작 |
-|---|---|
-| `Enter` | 확정 |
-| `⇧Enter` | 줄바꿈 |
-| `Esc` | 취소 |
-| `⌘Enter` | 확정하고 노트 편집기 열기 (아웃라인에서만) |
-| `↑` / `↓` / `Tab` | 확정하고 그 키의 동작 수행. 마인드맵은 형제 이동·자식 생성, 아웃라인은 행 이동·들여쓰기 |
-| `⇧Tab` / `⌥↑` / `⌥↓` | 확정하고 내어쓰기·형제와 자리 바꾸기 (아웃라인에서만) |
+인스펙터의 제목에서 Enter 또는 포커스 이동으로 확정합니다. Shift+Enter는 줄바꿈, Esc는 편집 취소입니다. 캔버스의 빈 곳을 클릭하면 선택이 해제됩니다.
 
 ## 노트 패널
 
@@ -79,3 +70,15 @@ macOS 기준으로 적었습니다. Windows와 Linux에서는 `⌘` 대신 `Ctrl
 | `←` / `→` | 상단 탭에서 **노트 보기 / 편집** 전환 |
 
 노트 편집기에서 포커스가 빠지면 변경 내용이 문서에 반영됩니다.
+
+## Canvas navigation
+
+Click the canvas background to use **+ / =** to zoom in, **− (minus key)** to zoom out, **F** to fit once, or **L** to lock object dragging in both views. A focused mind-map topic keeps printable letters for renaming. Text editors and IME composition keep their normal keys.
+
+Hold Space and drag with the left button, or drag with the middle button, to pan across topics. Choose **Zoom to region** and drag either direction to center and enlarge the rectangle. Escape cancels. **Keep map fitted** follows the layout and window size until you pan or zoom. Manual zoom supports up to 3200%.
+
+## 작업 상태
+
+캔버스나 아웃라인에서 토픽을 선택한 뒤 오른쪽 인스펙터의 상태 메뉴에서 대기, 진행 중, 차단, 완료를 선택합니다. 메뉴에 포커스가 있으면 Alt/Option + 1~4로 해당 상태를 지정하고 Alt/Option + 0으로 일반 토픽으로 되돌릴 수 있습니다. 아웃라인의 **작업 조회**에서 하위 트리와 상태를 선택합니다. 완료 비율은 해당 트리에서 상태가 있는 모든 작업을 기준으로 계산합니다.
+
+작업 상태를 지정한 노드에만 상태 아이콘이 표시됩니다. 원형 차트는 자신을 제외한 하위 작업의 완료율이며, 마우스를 올리면 정확한 수와 비율을 확인할 수 있습니다.

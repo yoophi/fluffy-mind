@@ -12,11 +12,8 @@ const meta = {
   args: {
     layout,
     selectedId: "launch",
-    editingId: null,
     onSelect: () => {},
     onEdit: () => {},
-    onRename: () => {},
-    onCancelEdit: () => {},
     onMove: () => {},
   },
 } satisfies Meta<typeof MindMapCanvas>;
@@ -32,7 +29,7 @@ export const BranchedMap: StoryObj<typeof meta> = {
           {...args}
           selectedId={selected}
           onSelect={setSelected}
-          onEdit={setSelected}
+          onEdit={id => setSelected(id)}
         />
       </div>
     );

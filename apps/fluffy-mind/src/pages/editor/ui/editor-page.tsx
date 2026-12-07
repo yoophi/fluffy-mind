@@ -4,14 +4,14 @@ import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-re
 import { isTauri } from "@tauri-apps/api/core";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
 import type { NoteMode } from "./note-panel";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
-import { useEditor, type EditSurface } from "../../../features/edit-map";
+import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
 import "./editor-page.css";
 
-const NotePanel = lazy(() => import("./note-panel"));
+import { NodeInspector } from "./node-inspector";
 
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
@@ -33,13 +33,10 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
     setNotePanel({ id, mode, generation: editor.openGeneration });
   }
 
-  function selectOutline(id: string) {
-    if (editor.layout.byId.get(id)?.note) openNote(id, "view");
-    else {
-      editor.commitNote();
-      setNotePanel(null);
-      editor.select(id);
-    }
+  function selectOutline(id: string | null) {
+    editor.commitNote();
+    setNotePanel(null);
+    editor.select(id);
   }
 
   function onKeyboard(event: KeyboardEvent) {
@@ -48,14 +45,14 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       if (!event.repeat && !editor.pending) editor.create();
       return;
     }
-    if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea:not([data-key-proxy=idle]), [contenteditable]"))) return;
+    if (event.isComposing || (event.target instanceof HTMLElement && event.target.closest("input, textarea:not([data-key-proxy=idle]), select, [contenteditable]"))) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
-    // Keys pressed in the outline add or rename there instead of on the canvas.
-    const surface: EditSurface = event.target instanceof Element && event.target.closest(".editor-outline") ? "outline" : "canvas";
+    if (event.defaultPrevented) return;
+    if (key === "Escape" && editor.selectedId) { selectOutline(null); return; }
     if (editor.pending) return;
 
     if (metaKey || ctrlKey) {
-      if (key === "Enter" && !shiftKey && !altKey) {
+      if (editor.selectedId && key === "Enter" && !shiftKey && !altKey) {
         event.preventDefault();
         const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-row-id]") : null;
         openNote(row?.dataset.rowId ?? editor.selected.id, "edit");
@@ -68,11 +65,11 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       }
     } else if (key === "Enter" && (altKey || shiftKey)) {
       event.preventDefault();
-      editor.insert(!altKey, surface);
-    } else if (key === "F2") {
+      editor.insert(!altKey);
+    } else if (key === "F2" && editor.selectedId) {
       event.preventDefault();
-      editor.edit(editor.selected.id, surface);
-    } else if (key === "Delete" || key === "Backspace") {
+      editor.edit(editor.selected.id);
+    } else if (editor.selectedId && (key === "Delete" || key === "Backspace")) {
       event.preventDefault();
       void editor.remove();
     }
@@ -94,7 +91,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           <Button type="button" variant="outline" disabled={!editor.canAddChild || editor.pending} onClick={() => editor.insert(false)} title="Add child (Option+Enter)"><Plus size={17} /> Child</Button>
           <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="Add sibling (Shift+Enter)"><ArrowDownRight size={16} /> Sibling</Button>
           <span className="editor-action-divider" />
-          <Button type="button" variant="ghost" size="icon" disabled={editor.pending} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></Button>
+          <Button type="button" variant="ghost" size="icon" disabled={editor.pending || !editor.selectedId} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></Button>
           <Button type="button" variant="ghost" size="icon" className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></Button>
         </div>
       </div>
@@ -114,10 +111,8 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           maxSize: "340px",
           contentClassName: "editor-outline-pane p-0",
           content: (
-            <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selected.id}
-              disabled={editor.pending} select={selectOutline} edit={id => editor.edit(id, "outline")} insert={() => editor.insert(true, "outline")} openNote={openNote}
-              editingId={editor.editing?.surface === "outline" ? editor.editing.id : null}
-              rename={editor.rename} cancelEdit={editor.cancelEdit}
+            <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selectedId}
+              disabled={editor.pending} select={selectOutline} edit={editor.edit} insert={() => editor.insert(true)} openNote={openNote}
               move={(id, target) => editor.move(id, target, "outline")} />
           ),
         }}
@@ -130,25 +125,17 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           contentClassName: "flex overflow-hidden p-0",
           content: (
             <ResizablePanelGroup orientation="horizontal" className="editor-inner-panels">
-              {showNote && <ResizablePanel id="note" defaultSize="32%" minSize="175px" maxSize="65%">
-                <div className="note-panel-frame" inert={editor.pending || undefined}>
-                  <Suspense fallback={null}><NotePanel node={editor.selected} mode={notePanel.mode} focusRequest={noteFocus}
-                    setMode={mode => openNote(editor.selected.id, mode)}
-                    close={() => { editor.commitNote(); setNotePanel(null); }}
-                    change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense>
-                </div>
-              </ResizablePanel>}
-              {showNote && <ResizableHandle aria-label="노트 너비" />}
               <ResizablePanel id="map-surface" minSize="200px">
                 <div className="canvas-panel-frame">
                   <MindMapCanvas
                     key={editor.openGeneration}
                     initialView={editor.openGeneration === 0 ? initialView : undefined}
+                    viewportCommand={editor.viewportCommand}
                     initialLayout={editor.openedFile?.layout}
                     snapshot={editor.canvasSnapshot}
                     layout={editor.layout}
-                    selectedId={editor.selected.id}
-                    editingId={editor.editing?.surface === "canvas" ? editor.editing.id : null}
+                    selectedId={editor.selectedId}
+                    onDeselect={() => selectOutline(null)}
                     disabled={editor.pending}
                     onOpenNote={id => openNote(id, "view")}
                     onSelect={(id, view) => {
@@ -160,12 +147,15 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     }}
                     onEdit={editor.edit}
                     onInsert={editor.insert}
-                    onRename={editor.rename}
-                    onCancelEdit={editor.cancelEdit}
                     onMove={editor.move}
                   />
                 </div>
               </ResizablePanel>
+              {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}
+              {editor.selectedId && <ResizablePanel id="inspector" defaultSize="30%" minSize="210px" maxSize="50%">
+                <NodeInspector editor={editor} noteMode={showNote ? notePanel.mode : "view"} noteFocus={noteFocus}
+                  onNoteMode={mode => openNote(editor.selected.id, mode)} deselect={() => selectOutline(null)} />
+              </ResizablePanel>}
             </ResizablePanelGroup>
           ),
         }}

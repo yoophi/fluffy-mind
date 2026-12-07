@@ -59,7 +59,6 @@
 /* Rows are focused from a mouse click, which WebKit does not count as :focus-visible. */
 .editor-outline li:is(:has(> .outline-row-keys[data-key-proxy="idle"]:focus), :has(> button:first-child:focus)) > button:first-child { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .editor-outline button { height: auto; min-height: 32px; white-space: normal; }
-.outline-title-input { width: 100%; min-height: 32px; padding: 4px 30px 4px 8px; border: 1px solid var(--ring); border-radius: 5px; background: var(--card); font: inherit; }
 .editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .editor-outline li { position: relative; }
@@ -76,12 +75,11 @@
 .editor-outline .outline-note-action:hover { background: var(--selection); color: var(--foreground); }
 @media (hover: none) { .editor-outline .outline-note-action { opacity: 1; } }
 .canvas-panel-frame { height: 100%; display: flex; }
-.note-panel-frame, .note-sidebar { height: 100%; min-width: 0; }
+.note-sidebar { height: 100%; min-width: 0; }
 .note-sidebar { display: flex; flex-direction: column; background: var(--card); }
 .note-toolbar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 0 6px; }
 .note-toolbar [role="tab"] { padding: 8px; font-size: 13px; color: var(--muted-foreground); cursor: pointer; }
 .note-toolbar [aria-selected="true"] { color: var(--primary); box-shadow: inset 0 -2px var(--primary); font-weight: 650; }
-.note-topic { margin: 0; padding: 12px 12px 6px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .note-sidebar [role="tabpanel"] { flex: 1; min-height: 0; overflow: auto; }
 .note-editor, .note-editor .cm-editor { min-height: 100%; }
 .note-editor .cm-content { padding: 8px 12px; }
@@ -99,7 +97,7 @@
 .note-preview td, .note-preview th { border: 1px solid var(--border); padding: .2em .4em; }
 
 .editor-outline li > button:first-child { touch-action: none; user-select: none; }
-/* Invisible key input on the selected row; it becomes the title input once typing starts. */
+/* Capture the initial text or IME composition before focusing the inspector. */
 .editor-outline .outline-row-keys[data-key-proxy="idle"] { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 .editor-outline li[data-dragging="true"] { opacity: .5; }
 .editor-outline li[data-drop="inside"] { outline: 2px solid var(--ring); border-radius: 5px; }
@@ -127,3 +125,19 @@
 .outline-note-tooltip .note-preview { padding: 8px 12px; }
 .outline-note-tooltip .note-preview > :first-child { margin-top: 0; }
 .outline-note-tooltip .note-preview > :last-child { margin-bottom: 0; }
+
+.task-search { padding: 8px; font-size: 12px; border-bottom: 1px solid var(--border); }
+.task-search summary { cursor: pointer; }
+.task-search label { display: flex; align-items: center; gap: 6px; margin-block: 5px; }
+.task-search select { min-width: 0; max-width: 80%; background: var(--card); }
+.task-search button { display: block; padding-inline: 6px; text-align: start; }
+
+.node-inspector { height: 100%; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; background: var(--card); color: var(--foreground); }
+.node-inspector header, .inspector-color, .inspector-progress { display: flex; gap: 8px; align-items: center; }
+.node-inspector > header { justify-content: space-between; font-weight: 650; }
+.node-inspector label { display: grid; gap: 4px; font-size: 12px; color: var(--muted-foreground); }
+.node-inspector :is(textarea, select) { width: 100%; border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; color: var(--foreground); background: var(--background); font: inherit; }
+.node-inspector textarea { resize: vertical; }
+.inspector-color button { font-size: 12px; }
+.inspector-color button:disabled { opacity: .45; }
+.node-inspector .note-sidebar { height: auto; min-height: 140px; flex: 1 0 auto; }

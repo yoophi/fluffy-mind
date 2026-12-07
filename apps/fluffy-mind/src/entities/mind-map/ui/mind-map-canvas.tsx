@@ -1,54 +1,58 @@
 import { Button } from "@yoophi/ui/components/button";
-import { GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
+import { Focus, ScanSearch, Lock, Unlock, GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide, MoveTarget } from "../model/document";
 import { layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
 import { animateNodeTree, treeRadius } from "../model/tree-layout";
-import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
+import { isComposing, inspectorInput, useLatest } from "../../../shared/key-proxy";
 import { findDrop, type DropTarget } from "./drop-target";
 import { useViewport, type Size, type View } from "./use-viewport";
+import { ChildProgress, TopicIcon } from "./task-status";
 import "./mind-map-canvas.css";
 
 type Gesture =
-  | { kind: "pan"; pointer: number; x: number; y: number; view: View }
+  | { kind: "region"; pointer: number; x: number; y: number }
+  | { kind: "pan"; background?: boolean; moved?: boolean; pointer: number; x: number; y: number; view: View }
   | { kind: "graph"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean; view: View }
   | { kind: "node"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean };
 
 export type CanvasView = "mind_map" | "node_graph";
 
 type Props = {
+  viewportCommand?: { mode: "fit_view" | "free" | "once" };
   layout: MapLayout;
   initialLayout?: SavedLayout | null;
   snapshot?: { current: SavedLayout | null };
-  selectedId: string;
-  editingId: string | null;
+  selectedId: string | null;
+  onDeselect?: () => void;
   disabled?: boolean;
   onOpenNote?: (id: string) => void;
   onSelect: (id: string, view: CanvasView) => void;
-  onEdit: (id: string) => void;
+  onEdit: (id: string, seed?: string) => void;
   onInsert?: (sibling: boolean) => void;
-  onRename: (id: string, title: string) => void;
-  onCancelEdit: () => void;
   onMove: (id: string, target: MoveTarget) => void;
 };
 
 export function MindMapCanvas({ initialView, ...props }: Props & { initialView?: CanvasView }) {
   const [nodeGraph, setNodeGraph] = useState(initialView === "node_graph");
+  const [visitedGraph, setVisitedGraph] = useState(nodeGraph);
+  const [locked, setLocked] = useState(false);
+  const controls = { locked, toggleLock: () => setLocked(value => !value) };
   return (
     <section className="mindmap-canvas" aria-label={nodeGraph ? "그래프 캔버스" : "Mind map canvas"}>
       <div className="mindmap-layer" inert={nodeGraph} style={{ visibility: nodeGraph ? "hidden" : "visible" }}>
-        <CanvasSurface {...props} nodeGraph={false} editingId={nodeGraph ? null : props.editingId} />
+        <CanvasSurface {...props} {...controls} active={!nodeGraph} nodeGraph={false} />
       </div>
-      {nodeGraph && <div className="mindmap-layer"><CanvasSurface {...props} nodeGraph initialLayout={null} snapshot={undefined} /></div>}
+      {visitedGraph && <div className="mindmap-layer" inert={!nodeGraph} style={{ visibility: nodeGraph ? "visible" : "hidden" }}><CanvasSurface {...props} {...controls} active={nodeGraph} nodeGraph initialLayout={null} snapshot={undefined} /></div>}
       <div className="canvas-view-switch" role="group" aria-label="캔버스 보기">
         {[
           { label: "마인드맵으로 보기", icon: GitFork, graph: false },
           { label: "그래프로 보기", icon: Waypoints, graph: true },
         ].map(({ label, icon: Icon, graph }) => (
           <Button key={label} type="button" size="icon" variant={nodeGraph === graph ? "secondary" : "ghost"}
-            aria-label={label} aria-pressed={nodeGraph === graph} onClick={() => setNodeGraph(graph)}>
+            aria-label={label} aria-pressed={nodeGraph === graph} onClick={() => { if (graph) setVisitedGraph(true); setNodeGraph(graph); }}>
             <Icon size={16} aria-hidden="true" />
             <span className="canvas-view-tooltip" aria-hidden="true">{label}</span>
           </Button>
@@ -58,7 +62,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   );
 }
 
-function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, selectedId, editingId, disabled, onOpenNote, onSelect, onEdit, onInsert, onRename, onCancelEdit, onMove }: Props & { nodeGraph: boolean }) {
+function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -67,19 +71,19 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
   const previousFrame = useRef<MapLayout | null>(null);
   const graph = useRef<ReturnType<typeof animateNodeTree> | null>(null);
   useLayoutEffect(() => {
-    if (!nodeGraph) return;
+    if (!nodeGraph || !active) return;
     const simulation = animateNodeTree(source, sizes, previousFrame.current, frame => {
       previousFrame.current = frame;
       setGraphFrame({ source, layout: frame });
     });
     graph.current = simulation;
     return () => { simulation.stop(); graph.current = null; };
-  }, [nodeGraph, source, sizes]);
+  }, [nodeGraph, active, source, sizes]);
   const staticLayout = useMemo(() => nodeGraph ? source : layoutMap({
     version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
   }, sizes, initialLayout, originalTree.current), [nodeGraph, source, sizes, initialLayout]);
   const layout = nodeGraph && graphFrame?.source === source ? graphFrame.layout : staticLayout;
-  const [draft, setDraft] = useState<string | null>(null);
+
 
   useLayoutEffect(() => {
     const elements = Array.from(stage.current!.querySelectorAll<HTMLElement>(".mindmap-node"));
@@ -94,13 +98,12 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     const observer = new ResizeObserver(measure);
     elements.forEach(el => observer.observe(el));
     return () => observer.disconnect();
-  }, [source, editingId]);
+  }, [source]);
 
-  useLayoutEffect(() => { setDraft(null); }, [editingId]);
+
   function focusTopic(id: string) {
     stage.current?.querySelector<HTMLElement>(`.mindmap-node[data-node-id="${CSS.escape(id)}"] .mindmap-topic-keys`)?.focus({ preventScroll: true });
   }
-  const keys = useKeyProxy({ selectedId, focus: focusTopic, save: onRename, enabled: !nodeGraph });
   const live = useLatest({ layout, onInsert, onSelect });
   const isTopicKey = (key: string) => key === "Enter" || key === "Tab" || key.startsWith("Arrow");
   function runTopicKey(key: string, id: string) {
@@ -125,19 +128,89 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     flushSync(() => onSelect(nextId, "mind_map"));
     focusTopic(nextId);
   }
-  // While typing a title, Up/Down/Tab save it and then act; Left/Right do so only once the caret can't move further.
-  function commitsTitle(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (nodeGraph || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
-    const { selectionStart, selectionEnd, value } = event.currentTarget;
-    if (event.key === "ArrowLeft") return selectionStart === 0 && selectionEnd === 0;
-    if (event.key === "ArrowRight") return selectionStart === value.length && selectionEnd === value.length;
-    return ["ArrowUp", "ArrowDown", "Tab"].includes(event.key);
-  }
   const gesture = useRef<Gesture | null>(null);
   const ignorePointerClick = useRef(false);
-  const { size, view, setView, zoomAt, keepInView, fitMap } = useViewport(area, layout, initialLayout);
+  const { size, view, setView, zoomAt, keepInView, fitMap, fitOnce, zoomRegion, fitting } = useViewport(area, layout, initialLayout);
   const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{ title: string; id: string; x: number; y: number; target: DropTarget } | null>(null);
+  const space = useRef(false);
+  const spaceDragged = useRef(false);
+  const [regionTool, setRegionTool] = useState(false);
+  const [region, setRegion] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const received = useRef(viewportCommand);
+  useLayoutEffect(() => {
+    if (received.current === viewportCommand) return;
+    received.current = viewportCommand;
+    if (!active || !viewportCommand) return;
+    if (viewportCommand.mode === "fit_view") fitMap();
+    else if (viewportCommand.mode === "free") setView(view);
+    else fitOnce();
+  }, [viewportCommand, active]);
+
+  function cancelGesture() {
+    const current = gesture.current;
+    gesture.current = null;
+    if (current?.kind === "graph" && current.moved) graph.current?.release(current.node.id);
+    if (current && area.current) {
+      const capture = [area.current, ...area.current.querySelectorAll("button")].find(el => el.hasPointerCapture(current.pointer));
+      capture?.releasePointerCapture(current.pointer);
+    }
+    setRegion(null);
+    setRegionTool(false);
+    setDragging(null);
+    setPanning(false);
+    space.current = false;
+    spaceDragged.current = false;
+  }
+
+  useEffect(() => {
+    if (!active) return;
+    function down(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape" && (regionTool || gesture.current)) { cancelGesture(); return; }
+      const el = event.target instanceof Element ? event.target : null;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return;
+      const idle = el?.matches('[data-key-proxy="idle"]');
+      if (el?.closest('textarea,input,select,[contenteditable="true"],[role="dialog"]') && !idle) return;
+      if (event.code === "Space") {
+        space.current = true;
+        if (idle || el === document.body || el?.matches(".mindmap-surface")) event.preventDefault();
+        return;
+      }
+      if (el !== document.body && !el?.closest(".mindmap-canvas")) return;
+      if (idle) return;
+      else if (["+", "="].includes(event.key)) zoomAt(1.25, size.width / 2, size.height / 2);
+      else if (event.key === "-") zoomAt(0.8, size.width / 2, size.height / 2);
+      else if (event.key.toLowerCase() === "f") fitOnce();
+      else if (event.key.toLowerCase() === "l") { if (!event.repeat) toggleLock(); }
+      else return;
+      event.preventDefault();
+    }
+    function up(event: globalThis.KeyboardEvent) {
+      if (event.code !== "Space") return;
+      if (spaceDragged.current) event.preventDefault();
+      spaceDragged.current = false;
+      space.current = false;
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", cancelGesture);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", cancelGesture);
+    };
+  });
+  useEffect(() => {
+    const kind = gesture.current?.kind;
+    if (!active || (locked && (kind === "node" || kind === "graph"))) cancelGesture();
+  }, [active, locked]);
+
+  function point(event: PointerEvent<HTMLDivElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)),
+      y: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)) };
+  }
+
   useLayoutEffect(() => {
     if (!snapshot) return;
     snapshot.current = {
@@ -148,27 +221,41 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
   }, [layout, size, view.x, view.y, view.scale, snapshot]);
 
   useEffect(() => {
+    if (!selectedId) return;
     const node = (nodeGraph ? previousFrame.current : staticLayout)?.byId.get(selectedId);
     if (node) keepInView(node);
-  }, [selectedId, size, nodeGraph, staticLayout]);
+  }, [selectedId, nodeGraph]);
 
   function dropAt(node: PlacedNode, x: number, y: number) {
     return findDrop(layout, node, (x - view.x) / view.scale, (y - view.y) / view.scale);
   }
 
   function startGesture(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || gesture.current) return;
+    if ((event.button !== 0 && event.button !== 1) || gesture.current) return;
     ignorePointerClick.current = false;
     const element = event.target instanceof Element ? event.target : null;
     const button = element?.closest<HTMLButtonElement>("button[data-node-id]");
-    if (button) {
+    if (element?.closest("form, textarea, input, select")) return;
+    if (space.current || event.button === 1 || regionTool) {
+      event.preventDefault();
+      ignorePointerClick.current = true;
+      spaceDragged.current = space.current;
+      if (regionTool && !space.current && event.button === 0) {
+        gesture.current = { kind: "region", pointer: event.pointerId, ...point(event) };
+      } else {
+        gesture.current = { kind: "pan", pointer: event.pointerId, x: event.clientX, y: event.clientY, view };
+        setPanning(true);
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } else if (button) {
       const node = layout.byId.get(button.dataset.nodeId ?? "");
-      if (disabled || !node || (!nodeGraph && node.parentId === null)) return;
+      if (locked || disabled || !node || (!nodeGraph && node.parentId === null)) return;
       const start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false };
       gesture.current = nodeGraph ? { ...start, kind: "graph", view } : { ...start, kind: "node" };
       button.setPointerCapture(event.pointerId);
     } else if (!element?.closest("button, input, form")) {
-      gesture.current = { kind: "pan", pointer: event.pointerId, x: event.clientX, y: event.clientY, view };
+      event.currentTarget.focus({ preventScroll: true });
+      gesture.current = { kind: "pan", background: true, pointer: event.pointerId, x: event.clientX, y: event.clientY, view };
       event.currentTarget.setPointerCapture(event.pointerId);
       setPanning(true);
     }
@@ -179,7 +266,11 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     if (current?.pointer !== event.pointerId) return;
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
-    if (current.kind === "pan") {
+    if (current.kind === "region") {
+      const { x, y } = point(event);
+      setRegion({ x: Math.min(current.x, x), y: Math.min(current.y, y), width: Math.abs(x - current.x), height: Math.abs(y - current.y) });
+    } else if (current.kind === "pan") {
+      if (Math.hypot(dx, dy) > 3) current.moved = true;
       setView({ ...current.view, x: current.view.x + dx, y: current.view.y + dy });
     } else {
       if (!current.moved && Math.hypot(dx, dy) < 5) return;
@@ -207,6 +298,13 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     setPanning(false);
     setDragging(null);
     if (current.kind === "graph" && current.moved) graph.current?.release(current.node.id);
+    if (current.kind === "region") {
+      const { x, y } = point(event);
+      if (commit) zoomRegion(current.x, current.y, x, y);
+      setRegion(null);
+      setRegionTool(false);
+    }
+    if (commit && current.kind === "pan" && current.background && !current.moved) onDeselect?.();
     if (!commit || current.kind !== "node" || !current.moved) return;
 
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -223,11 +321,16 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
     }
   }
 
+  // Change grid density by powers of two so dots remain readable at every zoom level.
+  const gridSpacing = 24 * view.scale / 2 ** Math.floor(Math.log2(view.scale));
   return (
     <div data-node-tree={nodeGraph}>
       <div
         className="mindmap-surface"
         ref={area}
+        tabIndex={0}
+        data-region-tool={regionTool}
+        style={{ backgroundSize: `${gridSpacing}px ${gridSpacing}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         data-panning={panning || dragging !== null}
         onPointerDown={startGesture}
         onPointerMove={moveGesture}
@@ -273,32 +376,8 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
                 "--node-fill": ["#ff6b6b", "#4ecdc4", "#45b7d1", "#96ceb4"][Math.min(node.depth, 3)],
               }) } as CSSProperties,
             };
-            if (editingId === node.id) {
-              return <form key={node.id} {...appearance} onSubmit={(event) => {
-                event.preventDefault();
-                onRename(node.id, String(new FormData(event.currentTarget).get("title") ?? ""));
-              }}>
-                <span className="mindmap-node-title" aria-hidden="true">{(draft ?? node.title) + "\u200b"}</span>
-                <textarea autoFocus aria-label="Topic title" name="title"
-                  defaultValue={node.title}
-                  onChange={event => setDraft(event.currentTarget.value)}
-                  onFocus={event => event.currentTarget.select()}
-                  onBlur={event => onRename(node.id, event.currentTarget.value)}
-                  onKeyDown={event => {
-                    const action = titleKeyAction(event, commitsTitle(event));
-                    if (!action) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const form = event.currentTarget.form;
-                    flushSync(() => { if (action === "cancel") onCancelEdit(); else form?.requestSubmit(); });
-                    focusTopic(node.id);
-                    if (action === "move") runTopicKey(event.key, node.id);
-                  }}
-                />
-              </form>;
-            }
             return (
-              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic" data-typing={keys.typing === node.id}>
+              <div key={node.id} {...appearance} className="mindmap-node mindmap-topic">
                 <button
                   type="button"
                   className="mindmap-topic-select"
@@ -317,23 +396,12 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
                     if (!ignorePointerClick.current) onEdit(node.id);
                   }}
                 >
-                  <span className="mindmap-node-title">{keys.typing === node.id ? (draft ?? "") + "\u200b" : node.title}</span>
+                  <TopicIcon node={node} /><span className="mindmap-node-title">{node.title}</span><ChildProgress node={node} />
                 </button>
                 {!nodeGraph && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}
-                  data-key-proxy={keys.typing === node.id ? "typing" : "idle"} disabled={disabled} rows={1}
-                  onInput={event => { keys.setTyping(node.id); setDraft(event.currentTarget.value); }}
-                  onFocus={keys.onFocus} onBlur={event => keys.onBlur(event, node.id)}
+                  data-key-proxy="idle" disabled={disabled} rows={1}
+                  {...inspectorInput(seed => onEdit(node.id, seed))}
                   onKeyDown={(event) => {
-                    if (keys.typing === node.id) {
-                      const action = titleKeyAction(event, commitsTitle(event));
-                      if (!action) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      const input = event.currentTarget;
-                      flushSync(() => keys.finish(input, node.id, action !== "cancel"));
-                      if (action === "move") runTopicKey(event.key, node.id);
-                      return;
-                    }
                     // Idle: printable keys fall through as text and start typing; the rest navigate or create.
                     if (isComposing(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                     if (!isTopicKey(event.key)) return;
@@ -351,6 +419,7 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
             <div className="mindmap-insertion" style={{ left: dragging.target.x, top: dragging.target.y, width: dragging.target.width }} />
           )}
         </div>
+        {region && <div className="mindmap-region" style={{ left: region.x, top: region.y, width: region.width, height: region.height }} />}
         {dragging && (
           <div aria-hidden="true" className="mindmap-drag-preview" data-invalid={dragging.target.kind === "invalid"} style={{ left: dragging.x + 13, top: dragging.y + 13 }}>
             {dragging.title}
@@ -359,10 +428,13 @@ function CanvasSurface({ nodeGraph, layout: source, initialLayout, snapshot, sel
       </div>
       {!nodeGraph && <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>}
       <div className="mindmap-zoom" role="group" aria-label="Canvas zoom">
-        <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
-        <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map" onClick={fitMap}><Maximize size={15} /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
+        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map (F)" onClick={fitOnce}><Maximize size={15} /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Keep map fitted" title="Keep map fitted" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Zoom to region" title="Zoom to region" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Lock objects" title="Lock objects (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</Button>
       </div>
     </div>
   );

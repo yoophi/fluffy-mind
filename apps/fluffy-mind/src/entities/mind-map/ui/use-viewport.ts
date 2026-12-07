@@ -5,6 +5,8 @@ import type { MapLayout, PlacedNode } from "../model/layout";
 export type View = { x: number; y: number; scale: number };
 export type Size = { width: number; height: number };
 
+const MAX_ZOOM = 32;
+
 function fit(size: Size, layout: MapLayout): View {
   const padding = Math.min(112, size.width / 4, size.height / 4);
   const scale = Math.min(1, (size.width - padding) / layout.width, (size.height - padding) / layout.height);
@@ -24,8 +26,9 @@ export function useViewport(area: RefObject<HTMLDivElement | null>, layout: MapL
   const [customView, setView] = useState<View | null>(null);
   const [restoreView, setRestoreView] = useState(true);
   const viewport = restoreView && initialLayout?.engine === "branch-underline-v1" ? initialLayout.viewport : null;
-  const defaultView = viewport && [viewport.zoom, viewport.centerX, viewport.centerY].every(Number.isFinite)
-    && viewport.zoom > 0 && viewport.zoom <= 2
+  const hasSavedView = viewport && [viewport.zoom, viewport.centerX, viewport.centerY].every(Number.isFinite)
+    && viewport.zoom > 0 && viewport.zoom <= MAX_ZOOM;
+  const defaultView = hasSavedView
     ? { scale: viewport.zoom, x: size.width / 2 - viewport.centerX * viewport.zoom, y: size.height / 2 - viewport.centerY * viewport.zoom }
     : fit(size, layout);
   const view = customView ?? defaultView;
@@ -34,17 +37,17 @@ export function useViewport(area: RefObject<HTMLDivElement | null>, layout: MapL
 
   useEffect(() => {
     if (!area.current) return;
-    let previousWidth: number | undefined;
+    let previous: Size | undefined;
     const observer = new ResizeObserver(([{ contentRect }]) => {
       const { width, height } = contentRect;
       if (width <= 0 || height <= 0) return;
-      // Restore the document viewport on first measurement, then fit when panels resize.
-      if (previousWidth !== undefined && width !== previousWidth) {
-        setRestoreView(false);
-        setView(null);
+      if (previous) {
+        const dx = (width - previous.width) / 2;
+        const dy = (height - previous.height) / 2;
+        setView(current => current && { ...current, x: current.x + dx, y: current.y + dy });
       }
-      previousWidth = width;
-      setSize({ width, height });
+      previous = { width, height };
+      setSize(previous);
     });
     observer.observe(area.current);
     return () => observer.disconnect();
@@ -53,7 +56,7 @@ export function useViewport(area: RefObject<HTMLDivElement | null>, layout: MapL
   const zoomAt = useCallback((factor: number, x: number, y: number) => {
     setView((custom) => {
       const current = custom ?? defaultViewRef.current;
-      const scale = Math.min(2, Math.max(Math.min(0.05, current.scale), current.scale * factor));
+      const scale = Math.min(MAX_ZOOM, Math.max(Math.min(0.05, current.scale), current.scale * factor));
       return {
         scale,
         x: x - (x - current.x) * scale / current.scale,
@@ -106,5 +109,17 @@ export function useViewport(area: RefObject<HTMLDivElement | null>, layout: MapL
     setView(null);
   }
 
-  return { size, view, setView, zoomAt, keepInView, fitMap };
+  function fitOnce() {
+    setView(fit(size, layout));
+  }
+
+  function zoomRegion(x1: number, y1: number, x2: number, y2: number) {
+    const width = Math.abs(x2 - x1), height = Math.abs(y2 - y1);
+    if (Math.min(width, height) < 5) return;
+    const scale = Math.min(MAX_ZOOM, view.scale * Math.min(size.width / width, size.height / height));
+    setView({ scale, x: size.width / 2 - ((x1 + x2) / 2 - view.x) * scale / view.scale,
+      y: size.height / 2 - ((y1 + y2) / 2 - view.y) * scale / view.scale });
+  }
+
+  return { size, view, setView, zoomAt, keepInView, fitMap, fitOnce, zoomRegion, fitting: !customView && !hasSavedView };
 }

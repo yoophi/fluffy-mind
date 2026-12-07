@@ -3,19 +3,16 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
 import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
-import { isComposing, titleKeyAction, useKeyProxy, useLatest } from "../../../shared/key-proxy";
+import { canMoveTo, statusLabels, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
+import { isComposing, inspectorInput, useLatest } from "../../../shared/key-proxy";
 
 type Props = {
   layout: MapLayout;
-  selectedId: string;
+  selectedId: string | null;
   disabled: boolean;
   select: (id: string) => void;
-  editingId: string | null;
-  edit: (id: string) => void;
+  edit: (id: string, seed?: string) => void;
   insert: () => void;
-  rename: (id: string, title: string) => void;
-  cancelEdit: () => void;
   openNote: (id: string, mode: "edit" | "view") => void;
   move: (id: string, target: MoveTarget) => void;
   ref?: Ref<OutlineHandle>;
@@ -74,15 +71,13 @@ function OutlineNoteAction({ node, disabled, openNote }: Pick<Props, "disabled" 
   </Tooltip.Root>;
 }
 
-export function OutlinePanel({ layout, selectedId, disabled, select, editingId, edit, insert, rename, cancelEdit, openNote, move, ref }: Props) {
+export function OutlinePanel({ layout, selectedId, disabled, select, edit, insert, openNote, move, ref }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const pointer = useRef<{ id: string; pointerId: number; startX: number; startY: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [marker, setMarker] = useState<Marker>();
 
-  const finishingEdit = useRef(false);
-  const keys = useKeyProxy({ selectedId, focus: focusRow, save: rename });
   useImperativeHandle(ref, () => ({ focusRow }));
   const live = useLatest({ layout, select, insert, move });
 
@@ -90,10 +85,6 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
     const row = list.current?.querySelector<HTMLElement>(`li[data-row-id="${CSS.escape(id)}"]`);
     (row?.querySelector<HTMLElement>(".outline-row-keys") ?? row?.querySelector<HTMLElement>(":scope > button:first-child"))?.focus();
   }
-
-  // Keys that move or reshape the outline; while typing they save the title first.
-  const isMoveKey = (event: ReactKeyboardEvent) => !event.metaKey && !event.ctrlKey &&
-    ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey || event.key === "Tab" && !event.altKey);
 
   function runRowKey(key: string, shift: boolean, alt: boolean, id: string) {
     const { layout, select, insert, move } = live.current;
@@ -135,12 +126,6 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
     }
     focusRow(id);
     return true;
-  }
-
-  // After a title is saved: a move key runs its row action, and Cmd/Ctrl+Enter opens the note editor.
-  function afterTitleKey(event: ReactKeyboardEvent, action: string, id: string) {
-    if (action === "move") runRowKey(event.key, event.shiftKey, event.altKey, id);
-    else if (action === "save" && (event.metaKey || event.ctrlKey)) openNote(id, "edit");
   }
 
   function handleRowKey(event: ReactKeyboardEvent<HTMLElement>, id: string) {
@@ -188,6 +173,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
   }
 
   return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="Document outline">
+    {layout.nodes[0].taskTotal > 0 && <TaskSearch layout={layout} select={id => { flushSync(() => select(id)); focusRow(id); }} />}
     <ul ref={list} onPointerMove={track} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onPointerUp={event => {
         const p = pointer.current;
@@ -201,22 +187,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
       {layout.nodes.map(node => <li key={node.id} data-row-id={node.id}
         data-drop={marker?.rowId === node.id ? marker.placement : undefined}
         data-dragging={dragId === node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
-        {editingId === node.id ? <textarea autoFocus className="outline-title-input"
-          aria-label="아웃라인 제목" defaultValue={node.title}
-          onFocus={event => { finishingEdit.current = false; event.currentTarget.select(); }}
-          onBlur={event => { if (!finishingEdit.current) rename(node.id, event.currentTarget.value); }}
-          onKeyDown={event => {
-            const action = titleKeyAction(event, isMoveKey(event));
-            if (!action) return;
-            event.preventDefault();
-            event.stopPropagation();
-            finishingEdit.current = true;
-            const value = event.currentTarget.value;
-            flushSync(() => { if (action === "cancel") cancelEdit(); else rename(node.id, value); });
-            focusRow(node.id);
-            afterTitleKey(event, action, node.id);
-          }} /> : <><Button type="button" variant="ghost" disabled={disabled}
-          style={keys.typing === node.id ? { display: "none" } : undefined}
+        <Button type="button" variant="ghost" disabled={disabled}
           onKeyDown={event => handleRowKey(event, node.id)} aria-pressed={node.id === selectedId}
           title={node.title} onPointerDown={event => {
             if (event.button !== 0 || !event.isPrimary) return;
@@ -233,25 +204,46 @@ export function OutlinePanel({ layout, selectedId, disabled, select, editingId, 
             focusRow(node.id);
           }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
-          <span className="editor-outline-label">{node.title}</span>
+          <TopicIcon node={node} /><span className="editor-outline-label">{node.title}</span><ChildProgress node={node} />
         </Button>
         {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
-          className={keys.typing === node.id ? "outline-row-keys outline-title-input" : "outline-row-keys"}
-          data-key-proxy={keys.typing === node.id ? "typing" : "idle"}
-          onInput={() => keys.setTyping(node.id)}
-          onFocus={keys.onFocus} onBlur={event => keys.onBlur(event, node.id)}
-          onKeyDown={event => {
-            if (keys.typing !== node.id) return handleRowKey(event, node.id);
-            const action = titleKeyAction(event, isMoveKey(event));
-            if (!action) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const input = event.currentTarget;
-            flushSync(() => keys.finish(input, node.id, action !== "cancel"));
-            afterTitleKey(event, action, node.id);
-          }} />}</>}
+          className="outline-row-keys" data-key-proxy="idle"
+          {...inspectorInput(seed => edit(node.id, seed))}
+          onKeyDown={event => handleRowKey(event, node.id)} />}
         <OutlineNoteAction node={node} disabled={disabled} openNote={openNote} />
       </li>)}
     </ul>
   </aside></Tooltip.Provider>;
+}
+
+function TaskSearch({ layout, select }: Pick<Props, "layout" | "select">) {
+  const [open, setOpen] = useState(false);
+  return <details className="task-search" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>작업 조회 <ProgressRing scope="전체 작업" total={layout.nodes[0].taskTotal} done={layout.nodes[0].taskDone} /></summary>
+    {open && <TaskResults layout={layout} select={select} />}
+  </details>;
+}
+
+function TaskResults({ layout, select }: Pick<Props, "layout" | "select">) {
+  const [scope, setScope] = useState(layout.nodes[0].id);
+  const [filter, setFilter] = useState<TaskStatus | "open" | "all">("open");
+  const root = layout.byId.get(scope) ?? layout.nodes[0];
+  const start = layout.nodes.indexOf(root);
+  const tasks = [];
+  for (let i = start; i < layout.nodes.length; i++) {
+    const node = layout.nodes[i];
+    if (i > start && node.depth <= root.depth) break;
+    if (node.status && (filter === "all" || (filter === "open" ? node.status !== "done" : node.status === filter))) tasks.push(node);
+  }
+  return <>
+    <label>범위 <select value={root.id} onChange={e => setScope(e.target.value)}>
+      {layout.nodes.filter(n => n.taskTotal || n.id === root.id).map(n => <option key={n.id} value={n.id}>{n.title}</option>)}
+    </select></label>
+    <label>상태 <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+      <option value="open">미완료</option><option value="all">모든 작업</option>
+      {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select></label>
+    <p><ProgressRing scope="범위 내 작업" done={root.taskDone} total={root.taskTotal} /> 검색 결과 {tasks.length}개</p>
+    {tasks.map(n => <button type="button" key={n.id} onClick={() => select(n.id)}>{statusLabels[n.status!]} · {n.title}</button>)}
+  </>;
 }

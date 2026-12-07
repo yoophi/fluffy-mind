@@ -4,18 +4,19 @@ import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
-  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type MindMap,
+  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
+type ViewportCommand = { mode: "fit_view" | "free" | "once" };
 type EditorRequest = {
   id: number;
   expires: number;
-  update: EditorSnapshot | null;
+  update: EditorSnapshot | ViewportCommand | null;
 };
 type EditorReply = { status: "ok"; snapshot: EditorSnapshot } | { status: "error"; message: string };
 
-/** Where a title is being edited: on the canvas or in the outline. */
+/** Outline moves use document order across both sides of the root. */
 export type EditSurface = "canvas" | "outline";
 
 export function useEditor(initialMap: MindMap | null = null) {
@@ -27,8 +28,8 @@ export function useEditor(initialMap: MindMap | null = null) {
     return blank ? newMap() : demoMap();
   });
   const [savedMap, setSavedMap] = useState<MindMap | null>(initialMap ? null : map);
-  const [selectedId, setSelected] = useState(map.rootId);
-  const [editing, setEditing] = useState<{ id: string; surface: EditSurface } | null>(null);
+  const [selectedId, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; seed?: string } | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -37,7 +38,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   const canvasSnapshot = useRef<SavedLayout | null>(null);
   const busy = useRef(false);
   const layout = useMemo(() => layoutMap(map), [map]);
-  const selected = layout.byId.get(selectedId) ?? layout.nodes[0];
+  const selected = layout.byId.get(selectedId ?? "") ?? layout.nodes[0];
   const dirty = map !== savedMap;
   const snapshot = useRef({ map, path, dirty });
   snapshot.current = { map, path, dirty };
@@ -113,18 +114,22 @@ export function useEditor(initialMap: MindMap | null = null) {
     });
   }
 
+  const [viewportCommand, setViewportCommand] = useState<ViewportCommand>();
   const revision = useMemo(() => crypto.randomUUID(), [map]);
   const handleMcp = useRef<((request: EditorRequest) => void) | null>(null);
   handleMcp.current = ({ id, expires, update }) => {
     let reply: EditorReply;
     try {
       if (Date.now() >= expires) throw new Error("Request expired.");
-      if (busy.current || editing || noteDraft.current) throw new Error("Editor is busy. Finish the current edit and retry.");
-      if (update) {
+      if (busy.current || editing || noteDraft.current || document.activeElement?.hasAttribute("data-inspector-title")) throw new Error("Editor is busy. Finish the current edit and retry.");
+      if (update && "mode" in update) {
+        flushSync(() => setViewportCommand(update));
+      } else if (update) {
         if (revision !== update.revision) throw new Error("Document changed. Read the window again.");
         flushSync(() => {
           setMap(update.document);
-          setSelected(current => update.document.nodes.some(n => n.id === current) ? current : update.document.rootId);
+          setViewportCommand({ mode: "fit_view" });
+          setSelected(current => update.document.nodes.some(n => n.id === current) ? current : null);
         });
       }
       reply = { status: "ok", snapshot: liveMap.current };
@@ -186,7 +191,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     setMap(document);
     setSavedMap(/\.(md|markdown)$/i.test(filePath) ? null : document);
     setPath(filePath);
-    setSelected(document.rootId);
+    setSelected(null);
     setEditing(null);
     setError(null);
   }
@@ -219,14 +224,14 @@ export function useEditor(initialMap: MindMap | null = null) {
     setSelected(id);
   }
 
-  function insert(sibling: boolean, surface: EditSurface = "canvas") {
+  function insert(sibling: boolean) {
     if (busy.current) return;
     const id = crypto.randomUUID();
     const inserted = insertNode(map, selected, sibling, id);
     if (!inserted) return;
     setMap(inserted);
     setSelected(id);
-    setEditing({ id, surface });
+    setEditing({ id });
   }
 
   async function remove() {
@@ -262,12 +267,23 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    changeColor: (id: string, color?: string) => {
+      if (busy.current) return;
+      setMap(current => ({ ...current, nodes: current.nodes.map(node => node.id === id ? { ...node, color } : node) }));
+    },
+    changeStatus: (id: string, status?: TaskStatus) => {
+      if (busy.current) return;
+      setMap(current => {
+        const node = current.nodes.find(item => item.id === id);
+        if (!node || node.status === status) return current;
+        return { ...current, nodes: current.nodes.map(item => item.id === id ? { ...item, status } : item) };
+      });
+    },
     changeNote: (id: string, text: string) => { noteDraft.current = { id, text }; },
     commitNote,
-    openGeneration, openedFile, canvasSnapshot, map, layout, selected, editing, path, dirty, pending, error,
+    viewportCommand, openGeneration, openedFile, canvasSnapshot, map, layout, selectedId, selected, editing, path, dirty, pending, error,
     select: setSelected,
-    edit: (id: string, surface: EditSurface = "canvas") => { setSelected(id); setEditing({ id, surface }); },
-    cancelEdit: () => setEditing(null),
+    edit: (id: string, seed?: string) => { setSelected(id); setEditing({ id, seed }); },
     clearError: () => setError(null),
     rename,
     insert,

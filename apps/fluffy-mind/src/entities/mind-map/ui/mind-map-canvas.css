@@ -51,27 +51,8 @@
 .mindmap-node:hover .mindmap-node-title { color: var(--primary); text-decoration: underline dotted; text-underline-offset: 3px; }
 /* Topics are focused from a mouse click, which WebKit does not count as :focus-visible. */
 .mindmap-node:is(:focus-visible, :has(> .mindmap-topic-keys:focus)) { outline: 2px dashed var(--ring); outline-offset: 2px; }
-form.mindmap-node .mindmap-node-title, .mindmap-node[data-typing="true"] .mindmap-node-title { visibility: hidden; }
-/* Invisible key input over the selected topic; it becomes the title input once typing starts. */
-.mindmap-node .mindmap-topic-keys[data-key-proxy="idle"] { opacity: 0; pointer-events: none; }
-.mindmap-node textarea {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  resize: none;
-  padding: inherit;
-  border: 0;
-  border-radius: inherit;
-  outline: none;
-  color: inherit;
-  background: var(--card);
-  font: inherit;
-  text-align: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
+/* Keep the first IME composition on the selected topic until it can move to the inspector. */
+.mindmap-topic-keys { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .mindmap-zoom {
   position: absolute;
@@ -151,8 +132,7 @@ form.mindmap-node .mindmap-node-title, .mindmap-node[data-typing="true"] .mindma
   line-height: 1.35;
 }
 [data-node-tree="true"] .mindmap-node[data-root="true"] { font-size: 16px; }
-[data-node-tree="true"] .mindmap-topic-select::before,
-[data-node-tree="true"] form.mindmap-node::before {
+[data-node-tree="true"] .mindmap-topic-select::before {
   content: "";
   position: absolute;
   top: 0;
@@ -166,12 +146,6 @@ form.mindmap-node .mindmap-node-title, .mindmap-node[data-typing="true"] .mindma
   box-shadow: 0 2px 4px #0003;
 }
 [data-node-tree="true"] [aria-pressed="true"]::before { outline: 2px solid var(--primary); }
-[data-node-tree="true"] .mindmap-node textarea {
-  top: calc(var(--diameter) + 4px);
-  height: calc(100% - var(--diameter) - 4px);
-  padding: 0;
-}
-
 .canvas-view-switch button { position: relative; }
 .canvas-view-tooltip {
   position: absolute;
@@ -190,3 +164,23 @@ form.mindmap-node .mindmap-node-title, .mindmap-node[data-typing="true"] .mindma
 
 [data-node-tree="true"] .mindmap-topic-select { cursor: grab; user-select: none; }
 [data-node-tree="true"] .mindmap-topic-select:active { cursor: grabbing; }
+
+.mindmap-surface { background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 22%, transparent) 1px, transparent 1.3px); }
+.mindmap-surface[data-region-tool="true"], .mindmap-surface[data-region-tool="true"] button { cursor: crosshair; }
+.mindmap-region { position: absolute; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.mindmap-zoom button[aria-pressed="true"] { background: var(--secondary); color: var(--primary); }
+
+.task-status {
+  flex: none; font: 500 11px/1.4 var(--app-font); color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.task-status { cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 1px 3px; }
+.task-status[data-status="done"] { color: var(--success); }
+.task-status[data-status="doing"] { color: var(--primary); }
+.task-status[data-status="blocked"] { color: var(--destructive); }
+
+.mindmap-topic-select { display: inline-flex; align-items: center; gap: 5px; }
+.topic-icon, .child-progress { flex: none; display: inline-flex; align-items: center; vertical-align: middle; }
+.topic-icon[data-status="done"] { color: var(--success); }
+.topic-icon[data-status="blocked"] { color: var(--destructive); }
+.topic-icon[data-status="doing"] { color: var(--primary); }
