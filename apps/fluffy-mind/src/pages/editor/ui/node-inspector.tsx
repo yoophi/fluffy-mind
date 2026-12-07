@@ -1,3 +1,4 @@
+import { InspectorSection, IconButton } from "@yoophi/app-kit-react";
 import { lazy, Suspense, useLayoutEffect, useRef } from "react";
 import { PanelRightClose } from "lucide-react";
 import { canMoveTo, ChildProgress, maxTitleLength, TaskStatusControl } from "../../../entities/mind-map";
@@ -27,7 +28,7 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
 
   return (
     <aside className="node-inspector" aria-label="인스펙터" inert={editor.pending || undefined}>
-      <header><h2>인스펙터</h2><button type="button" aria-label="선택 해제" onClick={deselect}><PanelRightClose size={17} /></button></header>
+      <header><h2>인스펙터</h2><IconButton type="button" aria-label="선택 해제" onClick={deselect}><PanelRightClose size={17} /></IconButton></header>
       <label>제목<textarea key={JSON.stringify([editor.selected.id, editor.selected.title])} ref={titleInput}
         data-inspector-title rows={2} defaultValue={editor.selected.title}
         onBlur={e => {
@@ -56,9 +57,9 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
         <option value="left">왼쪽</option><option value="right">오른쪽</option>
       </select></label>}
       {editor.selected.taskTotal > Number(!!editor.selected.status) && <div className="inspector-progress">하위 작업 <ChildProgress node={editor.selected} /></div>}
-      <Suspense fallback={null}><NotePanel key={editor.selected.id} node={editor.selected} mode={noteMode}
+      <InspectorSection aria-label="노트"><Suspense fallback={null}><NotePanel key={editor.selected.id} node={editor.selected} mode={noteMode}
         focusRequest={noteFocus} setMode={onNoteMode}
-        change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense>
+        change={text => editor.changeNote(editor.selected.id, text)} commit={editor.commitNote} /></Suspense></InspectorSection>
     </aside>
   );
 }
