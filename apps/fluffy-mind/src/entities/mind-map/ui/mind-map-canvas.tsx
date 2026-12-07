@@ -1,3 +1,4 @@
+import { Toolbar, IconButton } from "@yoophi/app-kit-react";
 import { Button } from "@yoophi/ui/components/button";
 import { Focus, ScanSearch, Lock, Unlock, GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
@@ -427,15 +428,15 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
         )}
       </div>
       {!nodeGraph && <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>}
-      <div className="mindmap-zoom" role="group" aria-label="Canvas zoom">
-        <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></Button>
+      <Toolbar className="mindmap-zoom" aria-label="Canvas zoom">
+        <IconButton type="button" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></IconButton>
         <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
-        <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" className="mindmap-fit" aria-label="Fit map" title="Fit map (F)" onClick={fitOnce}><Maximize size={15} /></Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Keep map fitted" title="Keep map fitted" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Zoom to region" title="Zoom to region" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Lock objects" title="Lock objects (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</Button>
-      </div>
+        <IconButton type="button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></IconButton>
+        <IconButton type="button" className="mindmap-fit" aria-label="Fit map" title="Fit map (F)" onClick={fitOnce}><Maximize size={15} /></IconButton>
+        <IconButton type="button" aria-label="Keep map fitted" title="Keep map fitted" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></IconButton>
+        <IconButton type="button" aria-label="Zoom to region" title="Zoom to region" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></IconButton>
+        <IconButton type="button" aria-label="Lock objects" title="Lock objects (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</IconButton>
+      </Toolbar>
     </div>
   );
 }

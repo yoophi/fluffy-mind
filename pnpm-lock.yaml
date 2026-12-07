@@ -25,6 +25,12 @@ importers:
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.5
+      '@yoophi/app-kit-react':
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz)(react@19.3.1)
+      '@yoophi/app-kit-tokens':
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz
       '@yoophi/ui':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/ui
@@ -2096,6 +2102,17 @@ packages:
 
   '@webcontainer/env@1.1.1':
     resolution: {integrity: sha512-6aN99yL695Hi9SuIk1oC88l9o0gmxL1nGWWQ/kNy81HigJ0FoaoTXpytCj6ItzgyCEwA9kF1wixsTuv5cjsgng==}
+
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz':
+    resolution: {integrity: sha512-vRoousE7LKlDbOo1qQQ83swMg4VpkGEcaiZeNXObcz7QBqs2vALcGH/HV6vDPgfa5/oyjtH8OCc3r9MrEwjR/A==, tarball: file:vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      '@yoophi/app-kit-tokens': 0.1.0
+      react: ^19.0.0
+
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz':
+    resolution: {integrity: sha512-7T/CwjQ32Tm5usuNV69VP2NiT0NxKt+0x3E+JEzUTD4Qyb9nSC/IbwnDsWHiR7lXBziV4nsQxNeBVx2z7/HG7Q==, tarball: file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz}
+    version: 0.1.0
 
   ajv-formats@2.1.1:
     resolution: {integrity: sha512-Wx0Kx52hxE7C18hkMEggYlEifqWZtYaRgouJor+WMdPnQyEK13vgEWyVNup7SoeeoLMsr4kf5h6dOW11I15MUA==}
@@ -5768,6 +5785,13 @@ snapshots:
       tinyrainbow: 3.2.0
 
   '@webcontainer/env@1.1.1': {}
+
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz)(react@19.3.1)':
+    dependencies:
+      '@yoophi/app-kit-tokens': file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz
+      react: 19.3.1
+
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz': {}
 
   ajv-formats@2.1.1(ajv@8.20.0):
     optionalDependencies:

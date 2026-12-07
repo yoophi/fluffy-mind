@@ -25,7 +25,9 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "@yoophi/app-kit-tokens": "file:../../vendor/app-kit/yoophi-app-kit-tokens-0.1.0.tgz",
+    "@yoophi/app-kit-react": "file:../../vendor/app-kit/yoophi-app-kit-react-0.1.0.tgz"
   },
   "devDependencies": {
     "@storybook/react-vite": "^10.4.6",
