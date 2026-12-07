@@ -120,16 +120,19 @@ mod tests {
     }
 
     #[test]
-    fn node_notes_survive_yaml_and_editor_transfer() {
+    fn node_notes_and_task_status_survive_yaml_and_editor_transfer() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("notes.mindmap.yaml");
         let mut doc = Document::new(serde_json::from_str::<DocumentData>(JSON).unwrap().into());
         let note = "## 회의 기록\n\n- [x] 수정 완료\n\n```ts\nconst x = 1;\n```";
+        assert_eq!(doc.map.nodes[0].status, None);
+        doc.map.nodes[0].status = Some(crate::domain::TaskStatus::Blocked);
         doc.map.nodes[0].note = Some(note.into());
         write_document(&path, &doc).unwrap();
         let loaded = read_document(&path).unwrap();
         let transfer = serde_json::to_value(DocumentData::from(&loaded.map)).unwrap();
         assert_eq!(transfer["nodes"][0]["note"], note);
+        assert_eq!(transfer["nodes"][0]["status"], "blocked");
         let reopened = Document::new(
             serde_json::from_value::<DocumentData>(transfer)
                 .unwrap()

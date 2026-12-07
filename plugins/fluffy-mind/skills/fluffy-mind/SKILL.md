@@ -37,3 +37,13 @@ Call `edit_node` with `windowId`, `revision`, `nodeId`, and one `operation`. Use
 Omit `beforeId` to append. Set `side` only when moving directly under the root. The canvas calculates coordinates from the tree. For a multi-node update, edit the document returned by `get_mind_map` and pass the complete document with its `windowId` and `revision` to `update_mind_map`. Keep unrelated nodes, notes, and colors. Changes appear in the existing window and can be saved with ⌘S or Ctrl+S.
 
 If the connection fails, check that fluffy-mind is running and the client is using its endpoint. The installed app uses port 7441 and the development app uses port 7442 by default.
+
+New maps and successful MCP edits fit the active canvas in the target window. Call `fit_view({windowId})` to fit once, or `set_zoom_mode({windowId, mode})` with `fit_view` to follow layout and window changes or `free` to keep the current center and scale. These commands preserve the document revision. Reading a map leaves its viewport in place.
+
+## Track work on topics
+
+An optional node `status` is one of `todo`, `doing`, `blocked`, or `done`. Ordinary topics omit it. Store the state here and preserve the topic title, note, and color.
+
+Read the current revision and call `update_task_statuses` with `windowId`, `revision`, and `changes`, for example `[{"nodeId":"draft","status":"doing"},{"nodeId":"review","status":"blocked"}]`. Use an explicit null status to turn a task back into an ordinary topic. Send each ID once. An invalid change or stale revision rejects the entire batch. Use the returned revision for subsequent edits.
+
+Call `query_tasks` with `windowId` and optionally `rootId` to inspect a branch including its root. Pass `statuses:["blocked"]` for blocked work or `statuses:["todo","doing","blocked"]` for unfinished work. The returned `done` and `total` cover every task in the branch regardless of the result filter.

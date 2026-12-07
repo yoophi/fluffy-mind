@@ -2,10 +2,15 @@ export type BranchSide = "left" | "right";
 /** Where a moved subtree lands: under `parentId`, before `beforeId` (null appends). `side` matters only under the root. */
 export type MoveTarget = { parentId: string; side: BranchSide; beforeId: string | null };
 
+export const statusLabels = { todo: "대기", doing: "진행 중", blocked: "차단", done: "완료" } as const;
+export type TaskStatus = keyof typeof statusLabels;
+export type ChangeStatus = (id: string, status?: TaskStatus) => void;
+
 export type MapNode = {
   id: string;
   parentId: string | null;
   title: string;
+  status?: TaskStatus;
   note?: string;
   color?: string;
   side?: BranchSide;

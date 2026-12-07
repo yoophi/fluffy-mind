@@ -21,7 +21,10 @@ use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri::{Emitter, EventTarget};
 use tokio::sync::oneshot;
 
-use crate::{application::DocumentData, domain::MindMap};
+use crate::{
+    application::DocumentData,
+    domain::{MindMap, TaskStatus},
+};
 
 const DEFAULT_ADDR: &str = if cfg!(dev) {
     "127.0.0.1:7442"
@@ -53,9 +56,15 @@ pub struct InitialMap {
 }
 
 #[derive(Serialize)]
-struct EditorUpdate<'a> {
-    revision: &'a str,
-    document: DocumentData,
+#[serde(untagged)]
+enum EditorUpdate<'a> {
+    Document {
+        revision: &'a str,
+        document: DocumentData,
+    },
+    Viewport {
+        mode: &'static str,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -114,6 +123,20 @@ struct WindowId {
     window_id: String,
 }
 
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum ZoomMode {
+    FitView,
+    Free,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct SetZoomMode {
+    window_id: String,
+    mode: ZoomMode,
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct UpdateMap {
@@ -158,6 +181,56 @@ enum NodeEdit {
         before_id: Option<String>,
         side: Option<crate::domain::BranchSide>,
     },
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StatusChange {
+    node_id: String,
+    /// Explicit null removes the task status.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    status: StatusValue,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+enum StatusValue {
+    Set(TaskStatus),
+    Clear(()),
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct UpdateStatuses {
+    window_id: String,
+    revision: String,
+    changes: Vec<StatusChange>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct QueryTasks {
+    window_id: String,
+    /// Include this topic and its descendants. Defaults to the document root.
+    root_id: Option<String>,
+    /// Filter the result rows. Omit to return all tasks.
+    statuses: Option<Vec<TaskStatus>>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct TaskItem {
+    node_id: String,
+    title: String,
+    status: TaskStatus,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+struct TaskReport {
+    revision: String,
+    total: usize,
+    done: usize,
+    tasks: Vec<TaskItem>,
 }
 
 fn failure(message: impl ToString) -> CallToolResult {
@@ -215,7 +288,7 @@ impl FluffyMindServer {
         map.validate().map_err(failure)?;
         self.editor(
             label,
-            Some(EditorUpdate {
+            Some(EditorUpdate::Document {
                 revision,
                 document: DocumentData::from(&map),
             }),
@@ -270,6 +343,37 @@ impl FluffyMindServer {
         self.editor(&args.window_id, None).await
     }
 
+    #[tool(description = "Fit the active canvas in this window once. Keeps the document revision.")]
+    async fn fit_view(
+        &self,
+        Parameters(args): Parameters<WindowId>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        self.editor(
+            &args.window_id,
+            Some(EditorUpdate::Viewport { mode: "once" }),
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Keep the active canvas fitted on resize, or freeze its current view in free mode."
+    )]
+    async fn set_zoom_mode(
+        &self,
+        Parameters(args): Parameters<SetZoomMode>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        self.editor(
+            &args.window_id,
+            Some(EditorUpdate::Viewport {
+                mode: match args.mode {
+                    ZoomMode::FitView => "fit_view",
+                    ZoomMode::Free => "free",
+                },
+            }),
+        )
+        .await
+    }
+
     #[tool(
         description = "Replace a window's map at its last read revision. Returns the updated document and revision."
     )]
@@ -301,6 +405,7 @@ impl FluffyMindServer {
                 side: None,
                 note: None,
                 color: None,
+                status: None,
             });
         } else {
             let index = map
@@ -325,6 +430,94 @@ impl FluffyMindServer {
             }
         }
         self.update(&args.window_id, &args.revision, map).await
+    }
+
+    #[tool(
+        description = "Set or clear multiple topic statuses atomically at the given revision. Use explicit null to make a topic ordinary."
+    )]
+    async fn update_task_statuses(
+        &self,
+        Parameters(args): Parameters<UpdateStatuses>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        let Json(current) = self.editor(&args.window_id, None).await?;
+        if current.revision != args.revision {
+            return Err(failure("Document changed. Read the window again."));
+        }
+        let mut map = MindMap::from(current.document);
+        if args.changes.is_empty() || args.changes.len() > map.nodes.len() {
+            return Err(failure("Provide one change per target topic."));
+        }
+        let indices: HashMap<_, _> = map
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.id.clone(), i))
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        for change in args.changes {
+            if !seen.insert(change.node_id.clone()) {
+                return Err(failure("Duplicate node ID."));
+            }
+            let index = indices
+                .get(&change.node_id)
+                .ok_or_else(|| failure("Unknown node ID."))?;
+            map.nodes[*index].status = match change.status {
+                StatusValue::Set(status) => Some(status),
+                StatusValue::Clear(()) => None,
+            };
+        }
+        self.update(&args.window_id, &args.revision, map).await
+    }
+
+    #[tool(
+        description = "List tasks in a subtree, optionally filtering by statuses. Counts cover all tasks in scope before filtering; ordinary topics are excluded."
+    )]
+    async fn query_tasks(
+        &self,
+        Parameters(args): Parameters<QueryTasks>,
+    ) -> Result<Json<TaskReport>, CallToolResult> {
+        let Json(snapshot) = self.editor(&args.window_id, None).await?;
+        let map = MindMap::from(snapshot.document);
+        let root_id = args.root_id.as_ref().unwrap_or(&map.root_id);
+        let root = map
+            .nodes
+            .iter()
+            .find(|n| &n.id == root_id)
+            .ok_or_else(|| failure("Unknown root ID."))?;
+        let mut children = HashMap::new();
+        for node in &map.nodes {
+            if let Some(parent) = node.parent_id.as_deref() {
+                children.entry(parent).or_insert_with(Vec::new).push(node);
+            }
+        }
+        let mut report = TaskReport {
+            revision: snapshot.revision,
+            total: 0,
+            done: 0,
+            tasks: Vec::new(),
+        };
+        let mut pending = vec![root];
+        while let Some(node) = pending.pop() {
+            if let Some(status) = node.status {
+                report.total += 1;
+                report.done += usize::from(status == TaskStatus::Done);
+                if args
+                    .statuses
+                    .as_ref()
+                    .is_none_or(|states| states.contains(&status))
+                {
+                    report.tasks.push(TaskItem {
+                        node_id: node.id.clone(),
+                        title: node.title.clone(),
+                        status,
+                    });
+                }
+            }
+            if let Some(branch) = children.get(node.id.as_str()) {
+                pending.extend(branch.iter().rev().copied());
+            }
+        }
+        Ok(Json(report))
     }
 
     #[tool(description = "Read the agent guide bundled with this version of fluffy-mind.")]

@@ -1,4 +1,4 @@
-use crate::domain::{BranchSide, MindMap, Node};
+use crate::domain::{BranchSide, MindMap, Node, TaskStatus};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
@@ -20,6 +20,9 @@ struct NodeData {
     parent_id: Option<String>,
     /// Nonempty topic title, up to 160 characters.
     title: String,
+    /// Omit for an ordinary topic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<TaskStatus>,
     /// Optional Markdown note attached to this topic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     note: Option<String>,
@@ -47,6 +50,7 @@ impl From<DocumentData> for MindMap {
                 .nodes
                 .into_iter()
                 .map(|node| Node {
+                    status: node.status,
                     id: node.id,
                     parent_id: node.parent_id,
                     title: node.title,
@@ -71,6 +75,7 @@ impl From<&MindMap> for DocumentData {
                 .nodes
                 .iter()
                 .map(|node| NodeData {
+                    status: node.status,
                     id: node.id.clone(),
                     parent_id: node.parent_id.clone(),
                     title: node.title.clone(),

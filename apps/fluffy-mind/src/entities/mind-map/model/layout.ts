@@ -9,6 +9,8 @@ const siblingGap = 14;
 export type PlacedNode = MapNode & NodeSize & {
   depth: number;
   subtreeDepth: number;
+  taskTotal: number;
+  taskDone: number;
   branch: number;
   direction: BranchSide;
   x: number;
@@ -30,11 +32,13 @@ export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>, s
   const subtreeHeights = new Map<string, number>();
 
   function build(node: MapNode, depth: number, branch: number, direction: BranchSide): PlacedNode {
-    const item = { ...node, ...(sizes?.get(node.id) ?? defaultSize), depth, branch, direction, subtreeDepth: 0, x: 0, y: 0 };
+    const item = { ...node, ...(sizes?.get(node.id) ?? defaultSize), depth, branch, direction, taskTotal: node.status ? 1 : 0, taskDone: node.status === "done" ? 1 : 0, subtreeDepth: 0, x: 0, y: 0 };
     nodes.push(item);
     let childrenHeight = 0;
     (children.get(node.id) ?? []).forEach((child, index) => {
       const sub = build(child, depth + 1, depth === 0 ? index : branch, depth === 0 ? child.side ?? "right" : direction);
+      item.taskTotal += sub.taskTotal;
+      item.taskDone += sub.taskDone;
       item.subtreeDepth = Math.max(item.subtreeDepth, sub.subtreeDepth + 1);
       childrenHeight += subtreeHeights.get(child.id)! + (index ? siblingGap : 0);
     });
