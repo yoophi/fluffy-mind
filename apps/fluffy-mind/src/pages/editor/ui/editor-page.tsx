@@ -7,14 +7,18 @@ import type { NoteMode } from "./note-panel";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
+import { useAgent } from "../../../features/agent-chat";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
 import "./editor-page.css";
 
 import { NodeInspector } from "./node-inspector";
+import { SettingsDialog } from "./settings-dialog";
 
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
+  const agent = useAgent(editor.path);
+  const [settings, setSettings] = useState(false);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();
 
@@ -40,6 +44,11 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
   }
 
   function onKeyboard(event: KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ",") {
+      event.preventDefault();
+      setSettings(true);
+      return;
+    }
     if (!isTauri() && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
       if (!event.repeat && !editor.pending) editor.create();
@@ -160,6 +169,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           ),
         }}
       />
+      <SettingsDialog open={settings} close={() => setSettings(false)} agent={agent} />
     </main>
   );
 }

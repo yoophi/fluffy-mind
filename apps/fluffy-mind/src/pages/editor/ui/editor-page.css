@@ -141,3 +141,27 @@
 .inspector-color button { font-size: 12px; }
 .inspector-color button:disabled { opacity: .45; }
 .node-inspector .note-sidebar { height: auto; min-height: 140px; flex: 1 0 auto; }
+
+.agent-models { display: grid; gap: 12px; }
+.agent-models fieldset { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.agent-models legend { margin-bottom: 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.agent-models label { position: relative; display: inline-flex; }
+.agent-models input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.agent-models span { padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 13px; }
+.agent-models label:hover span { border-color: var(--input); }
+.agent-models input:checked + span { border-color: var(--primary); background: var(--selection); font-weight: 650; }
+.agent-models input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 2px; }
+.agent-models-empty { color: var(--muted-foreground); font-size: 13px; }
+
+.settings-dialog {
+  width: min(600px, calc(100vw - 48px)); max-height: calc(100dvh - 96px); margin: auto; padding: 18px 20px 20px; overflow: auto;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--foreground);
+  box-shadow: 0 18px 60px #24342b40; font-family: var(--app-font);
+}
+.settings-dialog::backdrop { background: #223a3433; }
+.settings-dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.settings-dialog h2 { font-size: 16px; font-weight: 650; }
+.settings-dialog header button { padding: 4px; border-radius: 5px; color: var(--muted-foreground); cursor: pointer; }
+.settings-dialog header button:hover { background: var(--muted); color: var(--foreground); }
+.settings-dialog h3 { font-size: 14px; font-weight: 650; }
+.settings-dialog section > p { margin: 2px 0 12px; color: var(--muted-foreground); font-size: 12px; }
