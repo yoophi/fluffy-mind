@@ -165,3 +165,29 @@
 .settings-dialog header button:hover { background: var(--muted); color: var(--foreground); }
 .settings-dialog h3 { font-size: 14px; font-weight: 650; }
 .settings-dialog section > p { margin: 2px 0 12px; color: var(--muted-foreground); font-size: 12px; }
+
+/* The pane stays the outline's scroll container; the agent bar sticks to its bottom edge. */
+.editor-outline-pane { display: flex; flex-direction: column; }
+.editor-outline-pane > :first-child { flex: 1 0 auto; }
+.agent-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--sidebar); font-size: 12px; }
+.agent-bar-model { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px; border-radius: 6px; font-weight: 650; cursor: pointer; }
+.agent-bar-model:hover:not(:disabled) { background: var(--selection); }
+.agent-bar-model:disabled { opacity: .55; cursor: default; }
+.agent-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-bar-state { margin-left: auto; flex: none; color: var(--muted-foreground); }
+.agent-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+.agent-dot[data-tone="off"] { background: var(--muted-foreground); }
+.agent-dot[data-tone="busy"] { background: var(--warning); }
+
+.agent-menu {
+  inset: auto auto 44px 8px; width: 280px; max-height: min(70dvh, 560px); margin: 0; padding: 8px; overflow: auto;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground);
+  box-shadow: 0 10px 34px #24342b33; font-family: var(--app-font); font-size: 13px;
+}
+.agent-menu h3 { padding: 8px 8px 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.agent-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: start; cursor: pointer; }
+.agent-menu button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-menu button:hover { background: var(--muted); }
+.agent-menu button[aria-checked="true"] { background: var(--selection); font-weight: 650; }
+.agent-menu-settings { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; }
+.agent-menu kbd { color: var(--muted-foreground); font: inherit; }

@@ -7,6 +7,7 @@ import type { NoteMode } from "./note-panel";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
+import { AgentBar } from "./agent-bar";
 import { useAgent } from "../../../features/agent-chat";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
@@ -119,11 +120,12 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           minSize: "160px",
           maxSize: "340px",
           contentClassName: "editor-outline-pane p-0",
-          content: (
+          content: <>
             <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selectedId}
               disabled={editor.pending} select={selectOutline} edit={editor.edit} insert={() => editor.insert(true)} openNote={openNote}
               move={(id, target) => editor.move(id, target, "outline")} />
-          ),
+            <AgentBar agent={agent} openSettings={() => setSettings(true)} />
+          </>,
         }}
         rightPanel={{
           id: "canvas",
