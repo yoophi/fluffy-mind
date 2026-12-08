@@ -1,12 +1,13 @@
 import { ArrowUp, AtSign, ChevronDown, ChevronUp, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { readMessage, threadRows, type Mention } from "../../../features/agent-chat";
+import { readMessage, threadRows, type Mention } from "@yoophi/workbench-agent-chat";
+import { sessionNotePattern } from "../../../features/agent-chat";
 import type { Agent } from "./agent-models";
 
 const NotePreview = lazy(() => import("./note-preview"));
 
 function UserMessage({ sent, pending }: { sent: string; pending?: boolean }) {
-  const { text, mention } = readMessage(sent);
+  const { text, mentions: [mention] } = readMessage(sent, sessionNotePattern);
   return (
     <p className="agent-message-user" data-pending={pending || undefined}>
       {mention && <span className="agent-mention"><AtSign size={12} aria-hidden="true" />{mention.title}</span>}
@@ -39,7 +40,7 @@ export function AgentChat({ agent, selected }: { agent: Agent; selected: Mention
     if (!text) return;
     setDraft("");
     setOpen(true);
-    if (!(await agent.submit(text, mention))) setDraft(current => current || text);
+    if (!(await agent.submit(text, mention ? [mention] : []))) setDraft(current => current || text);
   }
 
   return (
@@ -47,7 +48,7 @@ export function AgentChat({ agent, selected }: { agent: Agent; selected: Mention
       {shown && (
         <div className="agent-thread" ref={thread} role="log" aria-live="polite">
           {session.historyIncomplete && <p className="agent-thread-note">일부 대화 기록을 가져오지 못했습니다.</p>}
-          {agent.mapReadOnly && <p className="agent-thread-note">이 에이전트는 맵을 고칠 수 없습니다.</p>}
+          {agent.mcpUnavailable && <p className="agent-thread-note">이 에이전트는 맵을 고칠 수 없습니다.</p>}
           {rows.map(row => row.role === "user"
             ? <UserMessage key={row.key} sent={row.text} />
             : <Suspense key={row.key} fallback={null}><NotePreview note={row.text} /></Suspense>)}

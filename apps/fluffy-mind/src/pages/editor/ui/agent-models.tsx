@@ -1,6 +1,6 @@
-import type { useAgent } from "../../../features/agent-chat";
+import type { Agent } from "@yoophi/workbench-agent-chat";
 
-export type Agent = ReturnType<typeof useAgent>;
+export type { Agent };
 
 /** Every model of every agent in the catalog, as one radio group. `name` must differ between instances on a page. */
 export function AgentModels({ agent, name }: { agent: Agent; name: string }) {

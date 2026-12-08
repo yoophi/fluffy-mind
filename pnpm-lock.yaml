@@ -34,9 +34,9 @@ importers:
       '@yoophi/ui':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/ui
-      '@yoophi/workbench-agent-client':
+      '@yoophi/workbench-agent-chat':
         specifier: workspace:*
-        version: link:../../vendor/agentic-workspace/packages/workbench-agent-client
+        version: link:../../vendor/agentic-workspace/packages/workbench-agent-chat
       '@yoophi/workbench-client':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/workbench-client
@@ -143,6 +143,28 @@ importers:
         version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.12(@types/node@26.6.11)(jsdom@30.1.2)(vite@7.3.8(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0))
+
+  vendor/agentic-workspace/packages/workbench-agent-chat:
+    dependencies:
+      '@yoophi/workbench-agent-client':
+        specifier: workspace:*
+        version: link:../workbench-agent-client
+      '@yoophi/workbench-client':
+        specifier: workspace:*
+        version: link:../workbench-client
+    devDependencies:
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
+      react:
+        specifier: ^19
+        version: 19.3.1
+      typescript:
+        specifier: ^5
         version: 5.8.3
       vitest:
         specifier: ^4.1.9
