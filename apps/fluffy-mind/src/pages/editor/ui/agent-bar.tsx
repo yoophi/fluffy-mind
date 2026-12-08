@@ -3,6 +3,28 @@ import { useRef } from "react";
 import { ProgressRing } from "../../../entities/mind-map";
 import type { Agent } from "./agent-models";
 
+type Limit = Agent["limits"][number];
+
+/** The plan window to summarize an agent by: the weekly one when the provider reports it. */
+const mainWindow = (limit?: Limit) => limit?.windows?.find(item => item.label === "weekly") ?? limit?.windows?.[0];
+
+function usageText(limit?: Limit) {
+  return (limit?.windows ?? []).filter(item => item.usedPercent != null).map(item => {
+    const used = Math.round(item.usedPercent!);
+    const reset = item.resetsAt ? `, ${new Date(item.resetsAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })} 초기화` : "";
+    return `${item.label}: ${used}% 사용, ${100 - used}% 남음${reset}`;
+  });
+}
+
+function PlanUsage({ limit }: { limit?: Limit }) {
+  const main = mainWindow(limit);
+  if (main?.usedPercent == null) return null;
+  const used = Math.round(main.usedPercent);
+  return <span className="agent-bar-usage" title={usageText(limit).join("\n")}>
+    <ProgressRing total={100} done={used} scope="" label={`${main.label} 사용량 ${used}%, ${100 - used}% 남음`} />{used}%
+  </span>;
+}
+
 const sessionLabel = {
   creating: "세션 여는 중", ready: "입력 대기", busy: "응답 중", closing: "세션 닫는 중",
   uncertain: "연결 확인 필요", failed: "세션 오류", closed: "종료됨", lost: "연결 끊김",
@@ -18,6 +40,9 @@ export function AgentBar({ agent, openSettings }: { agent: Agent; openSettings: 
     : agent.agent ? "대화 준비" : "에이전트 없음";
   const tone = agent.connection === "disconnected" || !agent.agent && !agent.loading ? "off" : agent.session?.status === "busy" ? "busy" : "on";
   const model = agent.agent?.models?.find(item => item.id === agent.model)?.label;
+  const limit = agent.limits.find(item => item.agentId === agent.agent?.id);
+  const account = limit?.account;
+  const identity = [account?.email, account?.plan, account?.organization].filter(Boolean).join(" · ");
   const percent = agent.usage?.size ? Math.round(100 * agent.usage.used / agent.usage.size) : null;
   return (
     <footer className="agent-bar" aria-label="에이전트">
@@ -27,13 +52,16 @@ export function AgentBar({ agent, openSettings }: { agent: Agent; openSettings: 
         <ChevronUp size={14} aria-hidden="true" />
       </button>
       <span className="agent-bar-state" role="status" title={agent.error || undefined}>{agent.error ? "오류" : state}</span>
-      {agent.usage && percent !== null && <span className="agent-bar-usage">
-        <ProgressRing total={agent.usage.size} done={agent.usage.used} scope="" label={`컨텍스트 사용량 ${percent}%`} />{percent}%
-      </span>}
-      <div id="agent-menu" ref={menu} popover="auto" className="agent-menu">
+      {agent.usage && percent !== null && <span className="agent-bar-context" title={`이 대화의 컨텍스트 사용량 ${percent}%`}>ctx {percent}%</span>}
+      <PlanUsage limit={limit} />
+      {identity && <span className="agent-bar-account" role="img" aria-label={`계정 ${identity}`} title={identity}>{(account?.email ?? identity)[0].toUpperCase()}</span>}
+      <div id="agent-menu" ref={menu} popover="auto" className="agent-menu"
+        onToggle={event => { if (event.newState === "open") void agent.refreshLimits(); }}>
+        {identity && <p className="agent-menu-account">{identity}</p>}
         {agent.agents.map(item => (
           <section key={item.id} aria-label={item.label}>
-            <h3>{item.label}</h3>
+            <h3>{item.label}<PlanUsage limit={agent.limits.find(found => found.agentId === item.id)} /></h3>
+            {usageText(agent.limits.find(found => found.agentId === item.id)).map(line => <p key={line} className="agent-menu-usage">{line}</p>)}
             {[{ id: "", label: "기본 모델" }, ...(item.models ?? [])].map(option => {
               const checked = agent.agent?.id === item.id && agent.model === option.id;
               return (

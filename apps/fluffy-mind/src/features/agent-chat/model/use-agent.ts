@@ -3,7 +3,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useRef, useState } from "react";
 import type { AgentChatClient, AgentChatSnapshot } from "@yoophi/workbench-agent-client";
-import type { AgentDescriptor } from "@yoophi/workbench-client";
+import type { AgentDescriptor, AgentUsage } from "@yoophi/workbench-client";
 import { bindDocumentSession, documentSession, loadSelection, output, saveSelection, workspaceClient, type DocumentSession, type Selection } from "../../../entities/agent";
 
 import { mapToolAllowance } from "./map-permission";
@@ -19,6 +19,7 @@ export function useAgent(path: string | null, generation: number) {
   const live = useRef<AgentChatClient | null>(null);
   const [agents, setAgents] = useState<AgentDescriptor[]>([]);
   const [selection, setSelection] = useState(loadSelection);
+  const [limits, setLimits] = useState<AgentUsage[]>([]);
   const [snapshot, setSnapshot] = useState<AgentChatSnapshot>();
   const [run, setRun] = useState("");
   const [queue, setQueue] = useState<string[]>([]);
@@ -56,6 +57,7 @@ export function useAgent(path: string | null, generation: number) {
         if (cancelled) return;
         setAgents(catalog);
         if (!catalog.length) setError("사용할 수 있는 에이전트가 없습니다.");
+        void refreshLimits();
       } catch (reason) {
         if (!cancelled) setError(String(reason));
       } finally {
@@ -69,6 +71,15 @@ export function useAgent(path: string | null, generation: number) {
       void client?.closeWorkspace().catch(() => undefined).finally(() => client?.dispose());
     };
   }, [generation]);
+
+  /** Reads each agent's account and plan usage. Slow the first time, so nothing waits on it. */
+  async function refreshLimits() {
+    const result = await live.current?.getAgentUsage().catch(() => undefined);
+    if (result?.kind !== "ok") return;
+    // A provider sometimes answers without its usage windows; keep the ones already shown.
+    setLimits(previous => result.output.map(next => next.windows?.length ? next
+      : { ...next, windows: previous.find(item => item.agentId === next.agentId)?.windows ?? [] }));
+  }
 
   // A stored choice may name an agent or model this machine no longer offers.
   const agent = agents.find(item => item.id === selection.agent) ?? agents[0];
@@ -164,6 +175,7 @@ export function useAgent(path: string | null, generation: number) {
   return {
     // How full the session's context window is, as the agent last reported it.
     usage: usage?.type === "usage" ? usage : undefined,
+    limits, refreshLimits,
     agents, agent, model, select, session, asking, queue, loading, submit, respondPermission,
     // shortcut: the server only reports this as a diagnostic message; match a typed event when it has one.
     mapReadOnly: !!session?.events.some(({ event }) => event.type === "diagnostic" && event.message.includes("HTTP MCP")),

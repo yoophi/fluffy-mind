@@ -224,3 +224,12 @@
 .agent-mention > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-input .agent-mention button { padding: 2px; border-radius: 4px; color: inherit; }
 .agent-message-user .agent-mention { display: flex; width: fit-content; margin-bottom: 3px; padding-right: 6px; background: var(--card); white-space: normal; overflow-wrap: anywhere; }
+.agent-bar-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.agent-bar-context { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.agent-bar-account { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 650; }
+.agent-menu h3 { display: flex; justify-content: space-between; align-items: center; }
+.agent-menu h3 .agent-bar-usage { letter-spacing: 0; }
+.agent-menu-account, .agent-menu-usage { padding: 0 8px 2px; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
+.agent-menu-account { padding-top: 4px; }
+/* When the sidebar is narrow the state text gives way before the model name does. */
+.agent-bar-state { flex-shrink: 1000; }
