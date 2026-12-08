@@ -19,3 +19,5 @@ tauri-plugin-dialog = "2"
 tempfile = "3"
 serde-saphyr = { version = "=3.0.0-rc.1", default-features = false, features = ["serialize", "deserialize"] }
 pulldown-cmark = { version = "0.13", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+workbench-desktop-client = { path = "../../../vendor/agentic-workspace/crates/workbench-desktop-client" }
