@@ -73,6 +73,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
         .setup(|app| {
+            app.manage(inbound::agent::Desktop::new(app.handle())?);
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-mind MCP server: {error}");
             }
@@ -81,6 +82,11 @@ fn main() {
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed) {
                 window.state::<mcp::McpState>().take(window.label());
+                let app = window.app_handle().clone();
+                let label = window.label().to_owned();
+                tauri::async_runtime::spawn(async move {
+                    app.state::<inbound::agent::Desktop>().retire(&label).await;
+                });
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -90,6 +96,7 @@ fn main() {
             inbound::save_mind_map,
             inbound::export_markdown,
             inbound::set_original_export_available,
+            inbound::agent::agent_connection,
             mcp::finish_editor_request,
             mcp::take_initial_mind_map
         ])
@@ -104,6 +111,8 @@ fn main() {
                         let _ = window.close();
                     }
                 }
+            } else if matches!(event, tauri::RunEvent::Exit) {
+                tauri::async_runtime::block_on(app.state::<inbound::agent::Desktop>().shutdown());
             }
         });
 }

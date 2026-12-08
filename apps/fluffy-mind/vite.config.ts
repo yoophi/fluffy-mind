@@ -5,5 +5,5 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
-  server: { host: "127.0.0.1", port: 1426, strictPort: true },
+  server: { host: "localhost", port: 1430, strictPort: true },
 });
