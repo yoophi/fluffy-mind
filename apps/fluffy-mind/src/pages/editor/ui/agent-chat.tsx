@@ -17,7 +17,7 @@ export function AgentChat({ agent }: { agent: Agent }) {
 
   useEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight });
-  }, [rows, waiting.length, session?.permissions.length, shown]);
+  }, [rows, waiting.length, agent.asking.length, shown]);
 
   async function send() {
     const text = draft.trim();
@@ -37,7 +37,7 @@ export function AgentChat({ agent }: { agent: Agent }) {
             ? <p key={row.key} className="agent-message-user">{withoutNote(row.text)}</p>
             : <Suspense key={row.key} fallback={null}><NotePreview note={row.text} /></Suspense>)}
           {waiting.map((text, index) => <p key={index} className="agent-message-user" data-pending="true">{text}</p>)}
-          {session.permissions.map(permission => (
+          {agent.asking.map(permission => (
             <div key={permission.id} className="agent-permission" role="group" aria-label={permission.title}>
               <p>{permission.title}</p>
               <div>{permission.options.map(option => (
@@ -46,7 +46,7 @@ export function AgentChat({ agent }: { agent: Agent }) {
               ))}</div>
             </div>
           ))}
-          {session.status === "busy" && !session.permissions.length && <p className="agent-thread-note">응답 중…</p>}
+          {session.status === "busy" && !agent.asking.length && <p className="agent-thread-note">응답 중…</p>}
         </div>
       )}
       {agent.error && <p className="agent-chat-error" role="alert">{agent.error}</p>}

@@ -6,6 +6,8 @@ import type { AgentChatClient, AgentChatSnapshot } from "@yoophi/workbench-agent
 import type { AgentDescriptor } from "@yoophi/workbench-client";
 import { bindDocumentSession, documentSession, loadSelection, output, saveSelection, workspaceClient, type DocumentSession, type Selection } from "../../../entities/agent";
 
+import { mapToolAllowance } from "./map-permission";
+
 const ended = ["failed", "closed", "lost", "uncertain"];
 
 // The MCP tools take a window ID, and it changes between app runs, so each session is told its window once.
@@ -148,12 +150,24 @@ export function useAgent(path: string | null, generation: number) {
     live.current?.respondPermission(run, permissionId, optionId).then(output).catch(reason => setError(String(reason)));
   }
 
+  // The session was given this app's MCP server so the agent can edit the map; its tools need no further consent.
+  const allowed = useRef(new Set<string>());
+  const asking = session?.permissions.filter(permission => {
+    const option = mapToolAllowance(permission.title, permission.options);
+    if (!option) return true;
+    if (!permission.responding && !permission.outcome && !allowed.current.has(permission.id)) {
+      allowed.current.add(permission.id);
+      queueMicrotask(() => respondPermission(permission.id, option));
+    }
+    return false;
+  }) ?? [];
+
   const usage = session?.events.filter(({ event }) => event.type === "usage").pop()?.event;
 
   return {
     // How full the session's context window is, as the agent last reported it.
     usage: usage?.type === "usage" ? usage : undefined,
-    agents, agent, model, select, session, queue, loading, submit, respondPermission,
+    agents, agent, model, select, session, asking, queue, loading, submit, respondPermission,
     // shortcut: the server only reports this as a diagnostic message; match a typed event when it has one.
     mapReadOnly: !!session?.events.some(({ event }) => event.type === "diagnostic" && event.message.includes("HTTP MCP")),
     connection: snapshot?.connection,
