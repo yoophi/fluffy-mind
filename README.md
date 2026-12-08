@@ -85,6 +85,16 @@ Claude Code에서는 `claude mcp add --transport http fluffy-mind http://127.0.0
 
 열려 있는 창은 `list_mind_maps`로 찾고 `get_mind_map`으로 현재 문서와 `revision`을 읽습니다. `edit_node`로 노드 추가·이름 변경, 제목 색상 지정, Markdown 메모 등록·수정·삭제, 부모·형제 순서·루트 가지 방향 변경을 할 수 있습니다. 여러 노드를 한 번에 갱신할 때는 `update_mind_map`에 수정한 전체 문서를 전달합니다. 두 편집 도구 모두 읽은 시점의 리비전을 요구합니다. 인자 예시는 [fluffy-mind 스킬](plugins/fluffy-mind/skills/fluffy-mind/SKILL.md)에 있습니다.
 
+## 에이전트와 대화
+
+캔버스 오른쪽 아래 입력창에서 코딩 에이전트(Claude, Codex 등)에게 맵에 대해 묻거나 편집을 맡길 수 있습니다. Enter로 보내고 Shift+Enter로 줄을 바꿉니다.
+
+- 에이전트는 [Agentic Workbench](https://github.com/yoophi/agentic-workspace) 서버가 ACP로 실행합니다. 앱은 서버를 `AW_WORKBENCH_SERVER_PATH`, 앱 실행 파일 옆, `vendor/agentic-workspace/target`, 설치된 Agentic Workbench 앱 순서로 찾습니다. 개발 중에는 `cargo gc build --manifest-path vendor/agentic-workspace/Cargo.toml -p agentic-workbench-server`로 빌드해 둡니다.
+- 모델은 왼쪽 사이드바 아래 버튼이나 설정(⌘,)에서 고릅니다. 같은 자리에 요금제 사용량과 계정이 표시됩니다. 모델을 바꾸면 다음 메시지부터 적용됩니다.
+- 문서 창마다 세션이 하나입니다. 저장한 문서는 다시 열면 이전 대화를 이어 갑니다. 연결은 파일 경로로 기억하므로 파일을 옮기거나 이름을 바꾸면 새 대화로 시작합니다.
+- 세션에는 이 앱의 MCP 서버가 연결되고, 그 도구는 묻지 않고 허용됩니다. 다른 도구의 권한 요청은 대화에 버튼으로 나타납니다.
+- 토픽을 선택하면 입력창에 첨부되어, 메시지 첫 줄에 `@node#<id> "<제목>"` 형식으로 함께 전송됩니다.
+
 ## 버전 정책과 macOS 릴리스 설치
 
 CalVer `YYYY.M.PATCH`를 사용합니다. 연도는 네 자리, 월은 앞에 0을 붙이지 않은 숫자입니다. 매월 첫 릴리스의 PATCH는 0이고 같은 달의 후속 릴리스마다 1씩 올립니다. 예를 들어 2026년 12월의 첫 릴리스는 `2026.12.0`, 그달의 다음 릴리스는 `2026.12.1`입니다. 앱의 package.json, Cargo.toml과 Cargo.lock, tauri.conf.json, Codex·Claude 플러그인 매니페스트에 같은 버전을 기록합니다.
