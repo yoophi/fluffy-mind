@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
-import { useAgent } from "../../../features/agent-chat";
+import { useDocumentAgent } from "../../../features/agent-chat";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
 import "./editor-page.css";
@@ -20,7 +20,7 @@ import { SettingsDialog } from "./settings-dialog";
 
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
-  const agent = useAgent(editor.path, editor.openGeneration);
+  const agent = useDocumentAgent(editor.path, editor.openGeneration);
   const [settings, setSettings] = useState(false);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();

@@ -20,7 +20,7 @@
     "@radix-ui/react-tooltip": "1.4.1",
     "@tauri-apps/api": "^2",
     "@yoophi/ui": "workspace:*",
-    "@yoophi/workbench-agent-client": "workspace:*",
+    "@yoophi/workbench-agent-chat": "workspace:*",
     "@yoophi/workbench-client": "workspace:*",
     "codemirror": "^6.0.2",
     "d3-force": "^3",
