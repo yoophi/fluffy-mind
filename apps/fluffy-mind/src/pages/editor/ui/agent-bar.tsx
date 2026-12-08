@@ -1,5 +1,6 @@
 import { Check, ChevronUp, Settings } from "lucide-react";
 import { useRef } from "react";
+import { ProgressRing } from "../../../entities/mind-map";
 import type { Agent } from "./agent-models";
 
 const sessionLabel = {
@@ -17,6 +18,7 @@ export function AgentBar({ agent, openSettings }: { agent: Agent; openSettings: 
     : agent.agent ? "대화 준비" : "에이전트 없음";
   const tone = agent.connection === "disconnected" || !agent.agent && !agent.loading ? "off" : agent.session?.status === "busy" ? "busy" : "on";
   const model = agent.agent?.models?.find(item => item.id === agent.model)?.label;
+  const percent = agent.usage?.size ? Math.round(100 * agent.usage.used / agent.usage.size) : null;
   return (
     <footer className="agent-bar" aria-label="에이전트">
       <button type="button" className="agent-bar-model" popoverTarget="agent-menu" disabled={!agent.agent} aria-label="모델 선택">
@@ -25,6 +27,9 @@ export function AgentBar({ agent, openSettings }: { agent: Agent; openSettings: 
         <ChevronUp size={14} aria-hidden="true" />
       </button>
       <span className="agent-bar-state" role="status" title={agent.error || undefined}>{agent.error ? "오류" : state}</span>
+      {agent.usage && percent !== null && <span className="agent-bar-usage">
+        <ProgressRing total={agent.usage.size} done={agent.usage.used} scope="" label={`컨텍스트 사용량 ${percent}%`} />{percent}%
+      </span>}
       <div id="agent-menu" ref={menu} popover="auto" className="agent-menu">
         {agent.agents.map(item => (
           <section key={item.id} aria-label={item.label}>

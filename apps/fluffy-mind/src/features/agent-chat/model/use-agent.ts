@@ -148,7 +148,11 @@ export function useAgent(path: string | null, generation: number) {
     live.current?.respondPermission(run, permissionId, optionId).then(output).catch(reason => setError(String(reason)));
   }
 
+  const usage = session?.events.filter(({ event }) => event.type === "usage").pop()?.event;
+
   return {
+    // How full the session's context window is, as the agent last reported it.
+    usage: usage?.type === "usage" ? usage : undefined,
     agents, agent, model, select, session, queue, loading, submit, respondPermission,
     // shortcut: the server only reports this as a diagnostic message; match a typed event when it has one.
     mapReadOnly: !!session?.events.some(({ event }) => event.type === "diagnostic" && event.message.includes("HTTP MCP")),

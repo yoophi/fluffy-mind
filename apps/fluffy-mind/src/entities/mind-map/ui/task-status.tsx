@@ -18,9 +18,10 @@ export function ChildProgress({ node }: { node: PlacedNode }) {
   return <ProgressRing total={total} done={done} scope="하위 작업" />;
 }
 
-export function ProgressRing({ total, done, scope }: { total: number; done: number; scope: string }) {
+export function ProgressRing({ total, done, scope, label = `${scope} ${total}개 중 ${done}개 완료 (${Math.round(100 * done / total)}%)` }: {
+  total: number; done: number; scope: string; label?: string;
+}) {
   if (!total) return null;
-  const label = `${scope} ${total}개 중 ${done}개 완료 (${Math.round(100 * done / total)}%)`;
   return <span className="child-progress" title={label}>
     <svg width="18" height="18" viewBox="0 0 20 20" role="img" aria-label={label}>
       <circle cx="10" cy="10" r="7" fill="none" stroke="var(--border)" strokeWidth="3" />
