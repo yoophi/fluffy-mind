@@ -32,6 +32,15 @@ const DEFAULT_ADDR: &str = if cfg!(dev) {
     "127.0.0.1:7441"
 };
 
+/// The address the MCP server actually listens on, once it has started.
+static BOUND: std::sync::OnceLock<SocketAddr> = std::sync::OnceLock::new();
+
+/// The URL an agent session uses to reach this app's MCP server.
+#[tauri::command]
+pub fn mcp_url() -> Option<String> {
+    BOUND.get().map(|address| format!("http://{address}/mcp"))
+}
+
 #[derive(Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum CanvasView {
@@ -581,6 +590,7 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     let listener = TcpListener::bind(address)?;
     listener.set_nonblocking(true)?;
+    let _ = BOUND.set(listener.local_addr()?);
 
     let app = app.clone();
     let config = StreamableHttpServerConfig::default()

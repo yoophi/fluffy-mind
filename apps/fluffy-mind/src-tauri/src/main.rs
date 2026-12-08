@@ -97,6 +97,7 @@ fn main() {
             inbound::export_markdown,
             inbound::set_original_export_available,
             inbound::agent::agent_connection,
+            mcp::mcp_url,
             mcp::finish_editor_request,
             mcp::take_initial_mind_map
         ])

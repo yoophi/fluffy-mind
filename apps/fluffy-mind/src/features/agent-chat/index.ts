@@ -1,1 +1,1 @@
-export { useAgent } from "./model/use-agent";
+export { useAgent, withoutNote } from "./model/use-agent";

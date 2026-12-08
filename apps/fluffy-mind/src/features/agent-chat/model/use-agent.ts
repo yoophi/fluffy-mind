@@ -1,11 +1,17 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useRef, useState } from "react";
 import type { AgentChatClient, AgentChatSnapshot } from "@yoophi/workbench-agent-client";
 import type { AgentDescriptor } from "@yoophi/workbench-client";
 import { bindDocumentSession, documentSession, loadSelection, output, saveSelection, workspaceClient, type DocumentSession, type Selection } from "../../../entities/agent";
 
 const ended = ["failed", "closed", "lost", "uncertain"];
+
+// The MCP tools take a window ID, and it changes between app runs, so each session is told its window once.
+const note = (window: string) => `[fluffy-mind] 이 대화는 fluffy-mind 창 "${window}"에 열린 문서에 대한 것입니다. fluffy-mind MCP 도구의 window_id 에는 "${window}"를 쓰세요.\n\n`;
+/** A user message as typed, without the window note that starts a session. */
+export const withoutNote = (text: string) => text.replace(/^\[fluffy-mind\][^\n]*\n\n/, "");
 
 /**
  * One agent session for this window's document. `generation` changes when the window opens another document.
@@ -97,7 +103,10 @@ export function useAgent(path: string | null, generation: number) {
     runGeneration.current = generation;
     const bound = current.current ? documentSession(current.current) : known.current;
     try {
+      const url = await invoke<string | null>("mcp_url");
       output(await client.createSession({
+        // Lets the agent read and edit this app's maps. The server drops it for agents without HTTP MCP.
+        ...(url && { mcpServers: [{ type: "http" as const, name: "fluffy-mind", url }] }),
         runId, agentId: agent.id, modelId: model || null, permissionMode: "default",
         // A session belongs to one agent; another agent starts fresh and replaces the binding.
         ...(bound?.agent === agent.id && { resumeSessionId: bound.session, resumePolicy: "resumeIfAvailable" as const }),
@@ -115,8 +124,9 @@ export function useAgent(path: string | null, generation: number) {
     busy.current = true;
     setError("");
     try {
-      if ((!run || over) && !(await start())) return false;
-      setQueue(list => [...list, text]);
+      const fresh = !run || over;
+      if (fresh && !(await start())) return false;
+      setQueue(list => [...list, fresh ? note(getCurrentWebviewWindow().label) + text : text]);
       return true;
     } finally {
       busy.current = false;
@@ -140,6 +150,8 @@ export function useAgent(path: string | null, generation: number) {
 
   return {
     agents, agent, model, select, session, queue, loading, submit, respondPermission,
+    // shortcut: the server only reports this as a diagnostic message; match a typed event when it has one.
+    mapReadOnly: !!session?.events.some(({ event }) => event.type === "diagnostic" && event.message.includes("HTTP MCP")),
     connection: snapshot?.connection,
     error: error || session?.error || session?.streamError || "",
   };
