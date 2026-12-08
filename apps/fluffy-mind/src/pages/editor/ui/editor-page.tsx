@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { AgentBar } from "./agent-bar";
+import { AgentChat } from "./agent-chat";
 import { useAgent } from "../../../features/agent-chat";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
@@ -160,6 +161,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onInsert={editor.insert}
                     onMove={editor.move}
                   />
+                  <AgentChat agent={agent} />
                 </div>
               </ResizablePanel>
               {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}
