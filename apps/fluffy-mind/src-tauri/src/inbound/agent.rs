@@ -58,8 +58,8 @@ pub async fn agent_connection(
     let origin = match (url.scheme(), url.host_str(), url.port()) {
         ("tauri", Some("localhost"), None) => "tauri://localhost",
         ("http", Some("tauri.localhost"), None) => "http://tauri.localhost",
-        ("http", Some("localhost"), Some(1430)) if cfg!(debug_assertions) => {
-            "http://localhost:1430"
+        ("http", Some("localhost"), Some(1426)) if cfg!(debug_assertions) => {
+            "http://localhost:1426"
         }
         _ => return Err("This window cannot connect to the agent server.".into()),
     };
