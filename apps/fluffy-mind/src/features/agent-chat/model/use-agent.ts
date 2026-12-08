@@ -7,13 +7,9 @@ import type { AgentDescriptor } from "@yoophi/workbench-client";
 import { bindDocumentSession, documentSession, loadSelection, output, saveSelection, workspaceClient, type DocumentSession, type Selection } from "../../../entities/agent";
 
 import { mapToolAllowance } from "./map-permission";
+import { sessionNote, withMention, type Mention } from "./message";
 
 const ended = ["failed", "closed", "lost", "uncertain"];
-
-// The MCP tools take a window ID, and it changes between app runs, so each session is told its window once.
-const note = (window: string) => `[fluffy-mind] 이 대화는 fluffy-mind 창 "${window}"에 열린 문서에 대한 것입니다. fluffy-mind MCP 도구의 window_id 에는 "${window}"를 쓰세요.\n\n`;
-/** A user message as typed, without the window note that starts a session. */
-export const withoutNote = (text: string) => text.replace(/^\[fluffy-mind\][^\n]*\n\n/, "");
 
 /**
  * One agent session for this window's document. `generation` changes when the window opens another document.
@@ -121,14 +117,15 @@ export function useAgent(path: string | null, generation: number) {
   }
 
   /** Queues a message; it is sent once the session is ready. Starts the session on the first message. */
-  async function submit(text: string) {
+  async function submit(text: string, mention: Mention | null = null) {
     if (!text.trim() || busy.current || !live.current || !agent) return false;
     busy.current = true;
     setError("");
     try {
       const fresh = !run || over;
       if (fresh && !(await start())) return false;
-      setQueue(list => [...list, fresh ? note(getCurrentWebviewWindow().label) + text : text]);
+      const message = withMention(text, mention);
+      setQueue(list => [...list, fresh ? sessionNote(getCurrentWebviewWindow().label) + message : message]);
       return true;
     } finally {
       busy.current = false;

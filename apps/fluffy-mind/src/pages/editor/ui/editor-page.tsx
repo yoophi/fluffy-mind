@@ -161,7 +161,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onInsert={editor.insert}
                     onMove={editor.move}
                   />
-                  <AgentChat agent={agent} />
+                  <AgentChat agent={agent} selected={editor.selectedId ? { id: editor.selected.id, title: editor.selected.title } : null} />
                 </div>
               </ResizablePanel>
               {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}

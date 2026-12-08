@@ -1,30 +1,45 @@
-import { ArrowUp, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowUp, AtSign, ChevronDown, ChevronUp, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { threadRows, withoutNote } from "../../../features/agent-chat";
+import { readMessage, threadRows, type Mention } from "../../../features/agent-chat";
 import type { Agent } from "./agent-models";
 
 const NotePreview = lazy(() => import("./note-preview"));
 
-/** Floating over the canvas: a message box, with the conversation above it once it has started. */
-export function AgentChat({ agent }: { agent: Agent }) {
+function UserMessage({ sent, pending }: { sent: string; pending?: boolean }) {
+  const { text, mention } = readMessage(sent);
+  return (
+    <p className="agent-message-user" data-pending={pending || undefined}>
+      {mention && <span className="agent-mention"><AtSign size={12} aria-hidden="true" />{mention.title}</span>}
+      {text}
+    </p>
+  );
+}
+
+/**
+ * Floating over the canvas: a message box, with the conversation above it once it has started.
+ * `selected` is the topic selected in the outline or on the canvas; it is attached to the next message.
+ */
+export function AgentChat({ agent, selected }: { agent: Agent; selected: Mention | null }) {
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(true);
+  // Removing the attachment lasts until another topic is selected.
+  const [detached, setDetached] = useState<string | null>(null);
+  const mention = selected && selected.id !== detached ? selected : null;
   const thread = useRef<HTMLDivElement>(null);
   const { session } = agent;
   const rows = useMemo(() => threadRows(session?.events ?? []), [session?.events]);
-  const waiting = agent.queue.map(withoutNote);
   const shown = !!session && open;
 
   useEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight });
-  }, [rows, waiting.length, agent.asking.length, shown]);
+  }, [rows, agent.queue.length, agent.asking.length, shown]);
 
   async function send() {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
     setOpen(true);
-    if (!(await agent.submit(text))) setDraft(current => current || text);
+    if (!(await agent.submit(text, mention))) setDraft(current => current || text);
   }
 
   return (
@@ -34,9 +49,9 @@ export function AgentChat({ agent }: { agent: Agent }) {
           {session.historyIncomplete && <p className="agent-thread-note">일부 대화 기록을 가져오지 못했습니다.</p>}
           {agent.mapReadOnly && <p className="agent-thread-note">이 에이전트는 맵을 고칠 수 없습니다.</p>}
           {rows.map(row => row.role === "user"
-            ? <p key={row.key} className="agent-message-user">{withoutNote(row.text)}</p>
+            ? <UserMessage key={row.key} sent={row.text} />
             : <Suspense key={row.key} fallback={null}><NotePreview note={row.text} /></Suspense>)}
-          {waiting.map((text, index) => <p key={index} className="agent-message-user" data-pending="true">{text}</p>)}
+          {agent.queue.map((sent, index) => <UserMessage key={index} sent={sent} pending />)}
           {agent.asking.map(permission => (
             <div key={permission.id} className="agent-permission" role="group" aria-label={permission.title}>
               <p>{permission.title}</p>
@@ -56,7 +71,14 @@ export function AgentChat({ agent }: { agent: Agent }) {
             {open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </button>
         )}
-        <textarea rows={1} value={draft} aria-label="에이전트에게 보낼 메시지" disabled={!agent.agent}
+        <div className="agent-input-field">
+          {mention && (
+            <span className="agent-mention" title={`@node#${mention.id}`}>
+              <AtSign size={12} aria-hidden="true" /><span>{mention.title}</span>
+              <button type="button" aria-label="토픽 첨부 빼기" onClick={() => setDetached(mention.id)}><X size={12} /></button>
+            </span>
+          )}
+          <textarea rows={1} value={draft} aria-label="에이전트에게 보낼 메시지" disabled={!agent.agent}
           placeholder={agent.agent ? "이 맵에 대해 무엇이든 물어보세요" : agent.loading ? "에이전트 연결 중…" : "에이전트를 쓸 수 없습니다"}
           onChange={event => setDraft(event.target.value)}
           onKeyDown={event => {
@@ -65,6 +87,7 @@ export function AgentChat({ agent }: { agent: Agent }) {
             event.preventDefault();
             void send();
           }} />
+        </div>
         <button type="submit" className="agent-send" aria-label="보내기" disabled={!agent.agent || !draft.trim()}><ArrowUp size={16} /></button>
       </form>
     </section>
