@@ -246,6 +246,8 @@ fn failure(message: impl ToString) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(message.to_string())])
 }
 
+// rmcp tools fail with a whole CallToolResult, so the helpers they `?` on return the same type.
+#[allow(clippy::result_large_err)]
 impl FluffyMindServer {
     async fn editor(
         &self,
