@@ -3,12 +3,15 @@ import { homeDir } from "@tauri-apps/api/path";
 import { useEffect, useRef, useState } from "react";
 import type { AgentChatClient, AgentChatSnapshot } from "@yoophi/workbench-agent-client";
 import type { AgentDescriptor } from "@yoophi/workbench-client";
-import { loadSelection, output, saveSelection, workspaceClient, type Selection } from "../../../entities/agent";
+import { bindDocumentSession, documentSession, loadSelection, output, saveSelection, workspaceClient, type DocumentSession, type Selection } from "../../../entities/agent";
 
 const ended = ["failed", "closed", "lost", "uncertain"];
 
-/** One agent session for this window's document. The agent works in the document's folder, or home for an unsaved one. */
-export function useAgent(path: string | null) {
+/**
+ * One agent session for this window's document. `generation` changes when the window opens another document.
+ * The agent works in the document's folder, or home for an unsaved one.
+ */
+export function useAgent(path: string | null, generation: number) {
   const live = useRef<AgentChatClient | null>(null);
   const [agents, setAgents] = useState<AgentDescriptor[]>([]);
   const [selection, setSelection] = useState(loadSelection);
@@ -18,7 +21,11 @@ export function useAgent(path: string | null) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const busy = useRef(false);
-  const folder = path?.replace(/[/\\][^/\\]*$/, "") ?? null;
+  const current = useRef(path);
+  current.current = path;
+  /** The agent's own session ID for this document, kept here until an unsaved document gets a path. */
+  const known = useRef<DocumentSession | null>(null);
+  const runGeneration = useRef(-1);
   const session = snapshot?.sessions.find(item => item.id === run);
   const over = !!session && ended.includes(session.status);
 
@@ -32,9 +39,10 @@ export function useAgent(path: string | null) {
     setQueue([]);
     setError("");
     setLoading(true);
+    known.current = null;
     void (async () => {
       try {
-        const workspace = folder ?? await homeDir();
+        const workspace = current.current?.replace(/[/\\][^/\\]*$/, "") ?? await homeDir();
         if (cancelled) return;
         client = workspaceClient(workspace);
         live.current = client;
@@ -56,24 +64,44 @@ export function useAgent(path: string | null) {
       // Closing the workspace ends its session on the server; dispose covers a client that never connected.
       void client?.closeWorkspace().catch(() => undefined).finally(() => client?.dispose());
     };
-  }, [folder]);
+  }, [generation]);
 
   // A stored choice may name an agent or model this machine no longer offers.
   const agent = agents.find(item => item.id === selection.agent) ?? agents[0];
   const model = agent?.models?.some(item => item.id === selection.model) ? selection.model : "";
 
   function select(next: Selection) {
+    if (next.agent === agent?.id && next.model === model) return;
     setSelection(next);
     saveSelection(next);
+    // A session keeps the agent and model it started with, so the next message starts a new one.
+    if (run) void live.current?.closeSession(run).catch(() => undefined);
+    setRun("");
+    setQueue([]);
   }
+
+  // The agent reports its session ID when the session is created or resumed.
+  useEffect(() => {
+    const created = session?.events.filter(({ event }) => event.type === "lifecycle" && event.status === "sessionCreated").pop()?.event;
+    if (!session || created?.type !== "lifecycle" || runGeneration.current !== generation) return;
+    known.current = { agent: session.agentId, session: created.message };
+    // An unsaved document has no path yet; this runs again when the first save gives it one.
+    if (path) bindDocumentSession(path, known.current);
+  }, [session, path, generation]);
 
   async function start() {
     const client = live.current;
     if (!client || !agent) return false;
     const runId = crypto.randomUUID();
     setRun(runId);
+    runGeneration.current = generation;
+    const bound = current.current ? documentSession(current.current) : known.current;
     try {
-      output(await client.createSession({ runId, agentId: agent.id, modelId: model || null, permissionMode: "default" }));
+      output(await client.createSession({
+        runId, agentId: agent.id, modelId: model || null, permissionMode: "default",
+        // A session belongs to one agent; another agent starts fresh and replaces the binding.
+        ...(bound?.agent === agent.id && { resumeSessionId: bound.session, resumePolicy: "resumeIfAvailable" as const }),
+      }));
       return true;
     } catch (reason) {
       setError(String(reason));

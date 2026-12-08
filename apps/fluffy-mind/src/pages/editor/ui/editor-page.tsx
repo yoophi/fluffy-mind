@@ -18,7 +18,7 @@ import { SettingsDialog } from "./settings-dialog";
 
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
-  const agent = useAgent(editor.path);
+  const agent = useAgent(editor.path, editor.openGeneration);
   const [settings, setSettings] = useState(false);
   const root = editor.layout.nodes[0];
   const fileName = editor.path?.split(/[/\\]/).pop();

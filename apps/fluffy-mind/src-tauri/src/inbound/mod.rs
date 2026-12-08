@@ -95,6 +95,8 @@ pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocumen
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
+        // The agent session of a document is looked up by this path, so it must not depend on how the file was reached.
+        let path = path.canonicalize().unwrap_or(path);
         let document = read_document(&path)?;
         Ok(Some(OpenedDocument {
             document: DocumentData::from(&document.map),
@@ -144,6 +146,7 @@ pub async fn save_mind_map(
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
         write_document(&path, &file)?;
+        let path = path.canonicalize().unwrap_or(path);
         Ok(Some(path.to_string_lossy().into_owned()))
     })
     .await
