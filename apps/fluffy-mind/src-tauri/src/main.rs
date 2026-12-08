@@ -82,11 +82,9 @@ fn main() {
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed) {
                 window.state::<mcp::McpState>().take(window.label());
-                let app = window.app_handle().clone();
-                let label = window.label().to_owned();
-                tauri::async_runtime::spawn(async move {
-                    app.state::<inbound::agent::Desktop>().retire(&label).await;
-                });
+                window
+                    .state::<inbound::agent::Desktop>()
+                    .retire(window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
