@@ -25,6 +25,12 @@ importers:
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.5
+      '@yoophi/app-kit-react':
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-react-2026.12.0.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-react-2026.12.0.tgz(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz)(react@19.3.1)
+      '@yoophi/app-kit-tokens':
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz
       '@yoophi/ui':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/ui
@@ -2146,6 +2152,17 @@ packages:
 
   '@webcontainer/env@1.1.1':
     resolution: {integrity: sha512-6aN99yL695Hi9SuIk1oC88l9o0gmxL1nGWWQ/kNy81HigJ0FoaoTXpytCj6ItzgyCEwA9kF1wixsTuv5cjsgng==}
+
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.0.tgz':
+    resolution: {integrity: sha512-BRn3Cap/aLMobPH7D9tU4BZmQ8tsGNjYhkd0eJfu4wI1GRNc93ChOW8Ubf9CL0vG2QMMh3Nu0TMpBRJoV9FaiQ==, tarball: file:vendor/app-kit/yoophi-app-kit-react-2026.12.0.tgz}
+    version: 2026.12.0
+    peerDependencies:
+      '@yoophi/app-kit-tokens': 2026.12.0
+      react: ^19.0.0
+
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz':
+    resolution: {integrity: sha512-UrpExHprQEME3hl2S5QbO+ErNQfZBH0NPl/PWGO2XYfpVslKdrL7iwRQ6azMA1uFPFq1Nlm0Ld2OwtUIT4KyTQ==, tarball: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz}
+    version: 2026.12.0
 
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
@@ -5915,6 +5932,13 @@ snapshots:
       tinyrainbow: 3.2.0
 
   '@webcontainer/env@1.1.1': {}
+
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.0.tgz(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz)(react@19.3.1)':
+    dependencies:
+      '@yoophi/app-kit-tokens': file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz
+      react: 19.3.1
+
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.0.tgz': {}
 
   agent-base@7.1.4: {}
 

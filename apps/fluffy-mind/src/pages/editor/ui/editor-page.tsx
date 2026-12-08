@@ -1,3 +1,4 @@
+import { DocumentBar, Toolbar, IconButton } from "@yoophi/app-kit-react";
 import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@yoophi/ui/components/button";
 import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-resizable-panels";
@@ -93,19 +94,19 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
 
   return (
     <main className="editor">
-      <div className="editor-document-bar">
+      <DocumentBar className="editor-document-bar">
         <div className="editor-document-title">
           <h1 title={root.title}>{root.title}</h1>
           <p role="status" title={fileName}>{editor.pending ? "Waiting for file selection…" : editor.dirty ? "Unsaved changes" : fileName ?? "Local document"}</p>
         </div>
-        <div className="editor-node-actions" role="group" aria-label="Topic actions">
+        <Toolbar className="editor-node-actions" aria-label="Topic actions">
           <Button type="button" variant="outline" disabled={!editor.canAddChild || editor.pending} onClick={() => editor.insert(false)} title="Add child (Option+Enter)"><Plus size={17} /> Child</Button>
           <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="Add sibling (Shift+Enter)"><ArrowDownRight size={16} /> Sibling</Button>
           <span className="editor-action-divider" />
-          <Button type="button" variant="ghost" size="icon" disabled={editor.pending || !editor.selectedId} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></Button>
-          <Button type="button" variant="ghost" size="icon" className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></Button>
-        </div>
-      </div>
+          <IconButton disabled={editor.pending || !editor.selectedId} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></IconButton>
+          <IconButton className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></IconButton>
+        </Toolbar>
+      </DocumentBar>
       {editor.error && (
         <div className="editor-error" role="alert">
           <span>{editor.error}</span>
@@ -167,6 +168,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
               {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}
               {editor.selectedId && <ResizablePanel id="inspector" defaultSize="30%" minSize="210px" maxSize="50%">
                 <NodeInspector editor={editor} noteMode={showNote ? notePanel.mode : "view"} noteFocus={noteFocus}
+                  focusTopic={() => outline.current?.focusRow(editor.selected.id)}
                   onNoteMode={mode => openNote(editor.selected.id, mode)} deselect={() => selectOutline(null)} />
               </ResizablePanel>}
             </ResizablePanelGroup>

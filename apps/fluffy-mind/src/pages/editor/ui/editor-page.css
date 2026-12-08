@@ -6,21 +6,6 @@
   font-family: var(--app-font);
 }
 
-.editor-document-bar, .editor-node-actions {
-  display: flex;
-  align-items: center;
-}
-
-.editor-document-bar {
-  flex: none;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-}
-
-.editor-node-actions { gap: 6px; }
-.editor-document-bar { min-height: 58px; background: var(--card); }
 .editor-document-title { min-width: 0; }
 .editor-document-title h1, .editor-document-title p {
   margin: 0;
@@ -233,3 +218,4 @@
 .agent-menu-account { padding-top: 4px; }
 /* When the sidebar is narrow the state text gives way before the model name does. */
 .agent-bar-state { flex-shrink: 1000; }
+.node-inspector > .ak-inspector-section { display: flex; flex-direction: column; flex: 1 0 auto; }
