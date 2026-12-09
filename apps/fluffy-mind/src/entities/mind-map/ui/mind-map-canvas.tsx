@@ -32,7 +32,7 @@ type Props = {
   snapshot?: { current: SavedLayout | null };
   selectedId: string | null;
   onAttachRoot?: (id: string, targetId: string) => void;
-  onRootAction?: (action: "add" | "move" | "reroot" | "detach", id: string, point: Point) => void;
+  onRootAction?: (action: "add" | "move" | "detach", id: string, point: Point) => void;
   onDeselect?: () => void;
   disabled?: boolean;
   onOpenNote?: (id: string) => void;
@@ -404,7 +404,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
           if (node && !node.parentId) { setMenu(null); return; }
           const rect = event.currentTarget.getBoundingClientRect();
           const x = event.clientX - rect.left, y = event.clientY - rect.top;
-          setMenu({ id: node?.id ?? null, local: { x: Math.max(0, Math.min(x, rect.width - 180)), y: Math.max(0, Math.min(y, rect.height - (node ? 76 : 40))) },
+          setMenu({ id: node?.id ?? null, local: { x: Math.max(0, Math.min(x, rect.width - 180)), y: Math.max(0, Math.min(y, rect.height - 40)) },
             world: node ? { x: node.x, y: node.y } : { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale } });
         }}
         onPointerDown={startGesture}
@@ -501,14 +501,9 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
         {menu && <div className="canvas-root-menu" style={{ left: menu.local.x, top: menu.local.y }}>
           <button type="button" autoFocus onClick={() => {
             setView(view);
-            onRootAction?.(menu.id ? "reroot" : "add", menu.id ?? "", menu.world);
+            onRootAction?.(menu.id ? "detach" : "add", menu.id ?? "", menu.world);
             setMenu(null);
-          }}>{menu.id ? "이 노드를 루트로 설정" : "새 루트 노드 만들기"}</button>
-          {menu.id && <button type="button" onClick={() => {
-            setView(view);
-            onRootAction?.("detach", menu.id!, menu.world);
-            setMenu(null);
-          }}>연결 끊기(Detach)</button>}
+          }}>{menu.id ? "연결 끊기" : "새 루트 노드 만들기"}</button>
         </div>}
         {region && <div className="mindmap-region" style={{ left: region.x, top: region.y, width: region.width, height: region.height }} />}
         {dragging && (
