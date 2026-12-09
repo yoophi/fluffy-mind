@@ -189,3 +189,5 @@
 :is(.mindmap-node-title, .editor-outline-label) em { font-style: italic; }
 :is(.mindmap-node-title, .editor-outline-label) code { font-family: monospace; background: var(--secondary); border-radius: 3px; }
 .topic-link-label { text-decoration: underline; }
+
+.mindmap-photo { width: 64px; height: 48px; object-fit: contain; flex: none; }

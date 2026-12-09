@@ -398,6 +398,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
                     if (!ignorePointerClick.current) onEdit(node.id);
                   }}
                 >
+                  {node.photo && <img className="mindmap-photo" src={node.photo} alt="첨부 사진" draggable={false} />}
                   <TopicIcon node={node} /><span className="mindmap-node-title" style={{ color: node.color, fontSize: node.fontSize, lineHeight: node.fontSize ? 1.35 : undefined }}><TopicTitle title={node.title} /></span><ChildProgress node={node} />
                 </button>
                 {!nodeGraph && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}

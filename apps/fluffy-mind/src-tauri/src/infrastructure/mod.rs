@@ -96,6 +96,21 @@ mod tests {
     }
 
     #[test]
+    fn embedded_photo_survives_save_and_external_image_urls_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = dir.path().join("map.json");
+        let yaml = dir.path().join("map.yaml");
+        fs::write(&json, JSON).unwrap();
+        let mut doc = read_document(&json).unwrap();
+        assert_eq!(doc.map.nodes[0].photo, None);
+        doc.map.nodes[0].photo = Some("data:image/jpeg;base64,/9j/2Q==".into());
+        write_document(&yaml, &doc).unwrap();
+        assert_eq!(read_document(&yaml).unwrap(), doc);
+        doc.map.nodes[0].photo = Some("https://example.org/photo.jpg".into());
+        assert!(write_document(&yaml, &doc).is_err());
+    }
+
+    #[test]
     fn title_size_round_trips_and_invalid_sizes_are_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let json = dir.path().join("old.json");

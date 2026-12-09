@@ -14,6 +14,7 @@ export type MapNode = {
   note?: string;
   color?: string;
   fontSize?: number;
+  photo?: string;
   side?: BranchSide;
 };
 
