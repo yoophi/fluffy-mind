@@ -66,8 +66,8 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
         {editor.layout.nodes.filter(node => canMoveTo(editor.layout, editor.selected, node)).map(node =>
           <option key={node.id} value={node.id}>{node.title}</option>)}
       </select></label>}
-      {editor.selected.parentId === editor.map.rootId && <label>가지 방향<select value={editor.selected.direction}
-        onChange={e => editor.move(editor.selected.id, { parentId: editor.map.rootId, side: e.target.value === "left" ? "left" : "right", beforeId: null })}>
+      {editor.selected.depth === 1 && editor.selected.parentId && <label>가지 방향<select value={editor.selected.direction}
+        onChange={e => editor.move(editor.selected.id, { parentId: editor.selected.parentId!, side: e.target.value === "left" ? "left" : "right", beforeId: null })}>
         <option value="left">왼쪽</option><option value="right">오른쪽</option>
       </select></label>}
       {editor.selected.taskTotal > Number(!!editor.selected.status) && <div className="inspector-progress">하위 작업 <ChildProgress node={editor.selected} /></div>}

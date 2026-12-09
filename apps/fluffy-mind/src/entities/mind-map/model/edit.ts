@@ -12,7 +12,7 @@ export function moveNode(map: MindMap, layout: MapLayout, id: string, { parentId
   const parent = layout.byId.get(parentId);
   if (!node || !parent || !canMoveTo(layout, node, parent)) return null;
 
-  const rootBranch = parentId === map.rootId;
+  const rootBranch = parent.parentId === null;
   const direction = rootBranch ? side : parent.direction;
   const siblings = layout.nodes.filter(candidate =>
     candidate.parentId === parentId && (anySide || candidate.direction === direction));
@@ -51,7 +51,7 @@ export function insertNode(map: MindMap, selected: PlacedNode, sibling: boolean,
     id,
     parentId: parent,
     title: "New topic",
-    side: sibling && parent === map.rootId && selected.direction === "left" ? "left" : undefined,
+    side: sibling && selected.depth === 1 && selected.direction === "left" ? "left" : undefined,
   });
   return { ...map, nodes };
 }

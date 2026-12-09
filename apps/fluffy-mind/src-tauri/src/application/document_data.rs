@@ -16,7 +16,7 @@ pub struct DocumentData {
 #[serde(rename_all = "camelCase")]
 struct NodeData {
     id: String,
-    /// Parent node ID. Omit or use null for the root only.
+    /// Parent node ID. Omit or use null for a root.
     parent_id: Option<String>,
     /// Nonempty topic title, up to 160 characters.
     title: String,
@@ -35,6 +35,9 @@ struct NodeData {
     /// Embedded JPEG thumbnail as a data URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     photo: Option<String>,
+    /// World coordinates of a root. Required for additional trees on the canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    root_position: Option<crate::domain::RootPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Optional canvas side for a direct child of the root. Defaults to right.
     side: Option<SideData>,
@@ -62,6 +65,7 @@ impl From<DocumentData> for MindMap {
                     title: node.title,
                     note: node.note,
                     font_size: node.font_size,
+                    root_position: node.root_position,
                     photo: node.photo,
                     color: node.color,
                     side: node.side.map(|side| match side {
@@ -89,6 +93,7 @@ impl From<&MindMap> for DocumentData {
                     title: node.title.clone(),
                     note: node.note.clone(),
                     font_size: node.font_size,
+                    root_position: node.root_position,
                     photo: node.photo.clone(),
                     color: node.color.clone(),
                     side: node.side.map(|side| match side {

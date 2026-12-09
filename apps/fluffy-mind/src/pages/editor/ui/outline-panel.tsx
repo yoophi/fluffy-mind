@@ -195,7 +195,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
   }
 
   return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="Document outline">
-    {layout.nodes[0].taskTotal > 0 && <TaskSearch layout={layout} select={id => { flushSync(() => select(id)); focusRow(id); }} />}
+    {layout.nodes.some(n => n.status) && <TaskSearch layout={layout} select={id => { flushSync(() => select(id)); focusRow(id); }} />}
     <ul ref={list} onPointerMove={track} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onPointerUp={event => {
         const p = pointer.current;
@@ -247,13 +247,13 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
 function TaskSearch({ layout, select }: Pick<Props, "layout" | "select">) {
   const [open, setOpen] = useState(false);
   return <details className="task-search" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>작업 조회 <ProgressRing scope="전체 작업" total={layout.nodes[0].taskTotal} done={layout.nodes[0].taskDone} /></summary>
+    <summary>작업 조회 <ProgressRing scope="전체 작업" total={layout.nodes.filter(n => n.status).length} done={layout.nodes.filter(n => n.status === "done").length} /></summary>
     {open && <TaskResults layout={layout} select={select} />}
   </details>;
 }
 
 function TaskResults({ layout, select }: Pick<Props, "layout" | "select">) {
-  const [scope, setScope] = useState(layout.nodes[0].id);
+  const [scope, setScope] = useState(layout.nodes.find(n => n.parentId === null && n.taskTotal)?.id ?? layout.nodes[0].id);
   const [filter, setFilter] = useState<TaskStatus | "open" | "all">("open");
   const root = layout.byId.get(scope) ?? layout.nodes[0];
   const start = layout.nodes.indexOf(root);

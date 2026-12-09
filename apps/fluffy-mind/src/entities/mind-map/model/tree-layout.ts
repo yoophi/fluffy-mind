@@ -5,16 +5,18 @@ export function treeRadius(depth: number) {
   return depth === 0 ? 30 : depth === 1 ? 22 : 16;
 }
 
-export function animateNodeTree(
-  source: MapLayout, sizes: ReadonlyMap<string, NodeSize>, previous: MapLayout | null,
-  onFrame: (frame: MapLayout) => void,
+function animateTree(
+  source: PlacedNode[], sizes: ReadonlyMap<string, NodeSize>, previous: MapLayout | null,
+  onFrame: (nodes: PlacedNode[]) => void,
 ) {
-  const nodes = source.nodes.map(node => {
+  const root = source[0];
+  const previousRoot = previous?.byId.get(root.id);
+  const nodes = source.map(node => {
     const size = sizes.get(node.id) ?? node;
     const start = previous?.byId.get(node.id);
-    return { ...node, fx: null as number | null, fy: null as number | null, width: size.width, height: size.height,
-      x: start ? start.x + start.width / 2 : node.x + node.width / 2,
-      y: start ? start.y + treeRadius(start.depth) : node.y + node.height / 2 };
+    return { ...node, fx: node === root ? root.x + size.width / 2 : null, fy: node === root ? root.y + treeRadius(0) : null, width: size.width, height: size.height,
+      x: start ? start.x + start.width / 2 + root.x - (previousRoot?.x ?? root.x) : node.x + node.width / 2,
+      y: start ? start.y + treeRadius(start.depth) + root.y - (previousRoot?.y ?? root.y) : node.y + node.height / 2 };
   });
   const links = nodes.flatMap(node => node.parentId === null ? [] : [{ source: node.parentId, target: node.id }]);
   const simulation = forceSimulation(nodes)
@@ -22,24 +24,29 @@ export function animateNodeTree(
     .force("link", forceLink<PlacedNode, typeof links[number]>(links).id(node => node.id).distance(100).strength(0.6))
     .force("charge", forceManyBody<PlacedNode>().strength(node => node.depth === 0 ? -1500 : node.depth === 1 ? -800 : -400))
     .force("collision", forceCollide<PlacedNode>().radius(node => Math.hypot(node.width / 2, node.height - treeRadius(node.depth)) + 6))
-    .force("x", forceX().strength(0.03))
-    .force("y", forceY().strength(0.03))
+    .force("x", forceX(root.x).strength(0.03))
+    .force("y", forceY(root.y).strength(0.03))
     .stop();
 
   function publish() {
     const placed = nodes.map(node => ({
       ...node, x: node.x - node.width / 2, y: node.y - treeRadius(node.depth),
     }));
-    const minX = Math.min(...placed.map(node => node.x));
-    const minY = Math.min(...placed.map(node => node.y));
-    onFrame({ nodes: placed, byId: new Map(placed.map(node => [node.id, node])), minX, minY,
-      width: Math.max(...placed.map(node => node.x + node.width)) - minX,
-      height: Math.max(...placed.map(node => node.y + node.height)) - minY });
+    onFrame(placed);
   }
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const byId = new Map(nodes.map(node => [node.id, node]));
-  if (reducedMotion) {
+  // An unchanged tree can reuse its exact settled shape after another tree is
+  // edited, or after this root is translated to a new anchor.
+  const reuse = previousRoot?.parentId === null && source.every(node => {
+    const old = previous?.byId.get(node.id);
+    const size = sizes.get(node.id) ?? node;
+    return old && old.parentId === node.parentId && old.depth === node.depth && old.width === size.width && old.height === size.height;
+  });
+  if (reuse) {
+    publish();
+  } else if (reducedMotion) {
     simulation.tick(104);
     publish();
   } else {
@@ -66,5 +73,36 @@ export function animateNodeTree(
       }
     },
     stop() { simulation.stop(); },
+  };
+}
+
+export function placedLayout(nodes: PlacedNode[]): MapLayout {
+  const minX = Math.min(...nodes.map(n => n.x)), minY = Math.min(...nodes.map(n => n.y));
+  return { nodes, byId: new Map(nodes.map(n => [n.id, n])), minX, minY,
+    width: Math.max(...nodes.map(n => n.x + n.width)) - minX,
+    height: Math.max(...nodes.map(n => n.y + n.height)) - minY };
+}
+
+export function animateNodeTree(source: MapLayout, sizes: ReadonlyMap<string, NodeSize>, previous: MapLayout | null,
+  onFrame: (layout: MapLayout) => void) {
+  const groups: PlacedNode[][] = [];
+  for (const node of source.nodes) {
+    if (node.parentId === null) groups.push([]);
+    groups[groups.length - 1].push(node);
+  }
+  const frames = groups.slice();
+  const controllers = new Map<string, ReturnType<typeof animateTree>>();
+  const simulations = groups.map((nodes, index) => {
+    const simulation = animateTree(nodes, sizes, previous, frame => {
+      frames[index] = frame;
+      onFrame(placedLayout(frames.flat()));
+    });
+    for (const node of nodes) controllers.set(node.id, simulation);
+    return simulation;
+  });
+  return {
+    move(id: string, x: number, y: number) { controllers.get(id)?.move(id, x, y); },
+    release(id: string) { controllers.get(id)?.release(id); },
+    stop() { simulations.forEach(simulation => simulation.stop()); },
   };
 }

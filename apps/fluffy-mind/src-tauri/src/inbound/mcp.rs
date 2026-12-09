@@ -418,6 +418,7 @@ impl FluffyMindServer {
                 color: None,
                 font_size: None,
                 photo: None,
+                root_position: None,
                 status: None,
             });
         } else {
@@ -491,12 +492,19 @@ impl FluffyMindServer {
     ) -> Result<Json<TaskReport>, CallToolResult> {
         let Json(snapshot) = self.editor(&args.window_id, None).await?;
         let map = MindMap::from(snapshot.document);
-        let root_id = args.root_id.as_ref().unwrap_or(&map.root_id);
-        let root = map
-            .nodes
-            .iter()
-            .find(|n| &n.id == root_id)
-            .ok_or_else(|| failure("Unknown root ID."))?;
+        let mut pending = if let Some(id) = &args.root_id {
+            vec![map
+                .nodes
+                .iter()
+                .find(|n| &n.id == id)
+                .ok_or_else(|| failure("Unknown root ID."))?]
+        } else {
+            map.nodes
+                .iter()
+                .rev()
+                .filter(|n| n.parent_id.is_none())
+                .collect()
+        };
         let mut children = HashMap::new();
         for node in &map.nodes {
             if let Some(parent) = node.parent_id.as_deref() {
@@ -509,7 +517,6 @@ impl FluffyMindServer {
             done: 0,
             tasks: Vec::new(),
         };
-        let mut pending = vec![root];
         while let Some(node) = pending.pop() {
             if let Some(status) = node.status {
                 report.total += 1;
@@ -539,7 +546,7 @@ impl FluffyMindServer {
     }
 
     #[tool(
-        description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Choose the initial canvas with view (mind_map or node_graph). Supply a version 1 document with one root and a connected tree. Use the user's language for topic titles."
+        description = "Create a new unsaved mind map and open it in its own editable fluffy-mind window. Choose the initial canvas with view (mind_map or node_graph). Supply a version 1 document with a primary root and connected trees; additional roots require rootPosition. Use the user's language for topic titles."
     )]
     async fn create_mind_map(
         &self,

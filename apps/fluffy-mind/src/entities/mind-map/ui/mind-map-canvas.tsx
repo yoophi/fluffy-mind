@@ -8,14 +8,16 @@ import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useM
 import type { SavedLayout } from "../api/documents";
 import type { BranchSide, MoveTarget } from "../model/document";
 import { layoutMap, type MapLayout, type PlacedNode } from "../model/layout";
-import { animateNodeTree, treeRadius } from "../model/tree-layout";
+import { animateNodeTree, placedLayout, treeRadius } from "../model/tree-layout";
 import { isComposing, inspectorInput, useLatest } from "../../../shared/key-proxy";
 import { findDrop, type DropTarget } from "./drop-target";
 import { useViewport, type Size, type View } from "./use-viewport";
 import { ChildProgress, TopicIcon } from "./task-status";
 import "./mind-map-canvas.css";
 
+type Point = { x: number; y: number };
 type Gesture =
+  | { kind: "root"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean }
   | { kind: "region"; pointer: number; x: number; y: number }
   | { kind: "pan"; background?: boolean; moved?: boolean; pointer: number; x: number; y: number; view: View }
   | { kind: "graph"; pointer: number; x: number; y: number; node: PlacedNode; moved: boolean; view: View }
@@ -29,6 +31,7 @@ type Props = {
   initialLayout?: SavedLayout | null;
   snapshot?: { current: SavedLayout | null };
   selectedId: string | null;
+  onRootAction?: (action: "add" | "move" | "reroot", id: string, point: Point) => void;
   onDeselect?: () => void;
   disabled?: boolean;
   onOpenNote?: (id: string) => void;
@@ -65,7 +68,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   );
 }
 
-function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
+function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, onRootAction, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -82,10 +85,23 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     graph.current = simulation;
     return () => { simulation.stop(); graph.current = null; };
   }, [nodeGraph, active, source, sizes]);
+  const [rootDrag, setRootDrag] = useState<{ id: string; point: Point } | null>(null);
+  const [menu, setMenu] = useState<{ id: string | null; local: Point; world: Point } | null>(null);
   const staticLayout = useMemo(() => nodeGraph ? source : layoutMap({
-    version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
-  }, sizes, initialLayout, originalTree.current), [nodeGraph, source, sizes, initialLayout]);
-  const fullLayout = nodeGraph && graphFrame?.source === source ? graphFrame.layout : staticLayout;
+    version: 1, rootId: source.nodes[0].id, nodes: rootDrag ? source.nodes.map(n => n.id === rootDrag.id ? { ...n, rootPosition: rootDrag.point } : n) : source.nodes,
+  }, sizes, initialLayout, originalTree.current), [nodeGraph, source, sizes, initialLayout, rootDrag]);
+  const fullLayout = useMemo(() => {
+    if (!nodeGraph || graphFrame?.source !== source) return staticLayout;
+    const frame = graphFrame.layout;
+    if (!rootDrag) return frame;
+    const root = frame.byId.get(rootDrag.id);
+    if (!root) return frame;
+    let inTree = false;
+    return placedLayout(frame.nodes.map(node => {
+      if (node.parentId === null) inTree = node.id === root.id;
+      return inTree ? { ...node, x: node.x + rootDrag.point.x - root.x, y: node.y + rootDrag.point.y - root.y } : node;
+    }));
+  }, [nodeGraph, graphFrame, source, staticLayout, rootDrag]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const layout = useMemo(() => {
     const nodes = visibleNodes(fullLayout.nodes, collapsed);
@@ -171,6 +187,8 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
       const capture = [area.current, ...area.current.querySelectorAll("button")].find(el => el.hasPointerCapture(current.pointer));
       capture?.releasePointerCapture(current.pointer);
     }
+    setRootDrag(null);
+    setMenu(null);
     setRegion(null);
     setRegionTool(false);
     setDragging(null);
@@ -182,6 +200,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
   useEffect(() => {
     if (!active) return;
     function down(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape" && menu) { setMenu(null); return; }
       if (event.key === "Escape" && (regionTool || gesture.current)) { cancelGesture(); return; }
       const el = event.target instanceof Element ? event.target : null;
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -250,6 +269,8 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     if ((event.button !== 0 && event.button !== 1) || gesture.current) return;
     ignorePointerClick.current = false;
     const element = event.target instanceof Element ? event.target : null;
+    if (element?.closest(".canvas-root-menu")) return;
+    setMenu(null);
     const button = element?.closest<HTMLButtonElement>("button[data-node-id]");
     if (element?.closest("form, textarea, input, select")) return;
     if (space.current || event.button === 1 || regionTool) {
@@ -265,9 +286,9 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
       event.currentTarget.setPointerCapture(event.pointerId);
     } else if (button) {
       const node = layout.byId.get(button.dataset.nodeId ?? "");
-      if (locked || disabled || !node || (!nodeGraph && node.parentId === null)) return;
+      if (locked || disabled || !node) return;
       const start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, node, moved: false };
-      gesture.current = nodeGraph ? { ...start, kind: "graph", view } : { ...start, kind: "node" };
+      gesture.current = node.parentId === null ? { ...start, kind: "root" } : nodeGraph ? { ...start, kind: "graph", view } : { ...start, kind: "node" };
       button.setPointerCapture(event.pointerId);
     } else if (!element?.closest("button, input, form")) {
       event.currentTarget.focus({ preventScroll: true });
@@ -291,6 +312,12 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     } else {
       if (!current.moved && Math.hypot(dx, dy) < 5) return;
       ignorePointerClick.current = true;
+      if (current.kind === "root") {
+        if (!current.moved) { setView(view); if (nodeGraph) graph.current?.stop(); }
+        current.moved = true;
+        setRootDrag({ id: current.node.id, point: { x: current.node.x + dx / view.scale, y: current.node.y + dy / view.scale } });
+        return;
+      }
       if (current.kind === "graph") {
         if (!current.moved) setView(current.view);
         current.moved = true;
@@ -321,6 +348,13 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
       setRegionTool(false);
     }
     if (commit && current.kind === "pan" && current.background && !current.moved) onDeselect?.();
+    if (current.kind === "root") {
+      setRootDrag(null);
+      if (commit && current.moved) onRootAction?.("move", current.node.id, {
+        x: current.node.x + (event.clientX - current.x) / view.scale,
+        y: current.node.y + (event.clientY - current.y) / view.scale,
+      });
+    }
     if (!commit || current.kind !== "node" || !current.moved) return;
 
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -348,6 +382,19 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
         data-region-tool={regionTool}
         style={{ backgroundSize: `${gridSpacing}px ${gridSpacing}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         data-panning={panning || dragging !== null}
+        onContextMenu={event => {
+          if (disabled || locked || !onRootAction) return;
+          const target = event.target as Element;
+          const topic = target.closest<HTMLElement>(".mindmap-node");
+          if (!topic && target.closest("button")) return;
+          const node = layout.byId.get(topic?.dataset.nodeId ?? "");
+          event.preventDefault();
+          if (node && !node.parentId) { setMenu(null); return; }
+          const rect = event.currentTarget.getBoundingClientRect();
+          const x = event.clientX - rect.left, y = event.clientY - rect.top;
+          setMenu({ id: node?.id ?? null, local: { x: Math.max(0, Math.min(x, rect.width - 180)), y: Math.max(0, Math.min(y, rect.height - 40)) },
+            world: node ? { x: node.x, y: node.y } : { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale } });
+        }}
         onPointerDown={startGesture}
         onPointerMove={moveGesture}
         onPointerUp={(event) => stopGesture(event, true)}
@@ -439,6 +486,13 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
             <div className="mindmap-insertion" style={{ left: dragging.target.x, top: dragging.target.y, width: dragging.target.width }} />
           )}
         </div>
+        {menu && <div className="canvas-root-menu" style={{ left: menu.local.x, top: menu.local.y }}>
+          <button type="button" autoFocus onClick={() => {
+            setView(view);
+            onRootAction?.(menu.id ? "reroot" : "add", menu.id ?? "", menu.world);
+            setMenu(null);
+          }}>{menu.id ? "이 노드를 루트로 설정" : "새 루트 노드 만들기"}</button>
+        </div>}
         {region && <div className="mindmap-region" style={{ left: region.x, top: region.y, width: region.width, height: region.height }} />}
         {dragging && (
           <div aria-hidden="true" className="mindmap-drag-preview" data-invalid={dragging.target.kind === "invalid"} style={{ left: dragging.x + 13, top: dragging.y + 13 }}>
