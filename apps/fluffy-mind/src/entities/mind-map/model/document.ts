@@ -13,6 +13,7 @@ export type MapNode = {
   status?: TaskStatus;
   note?: string;
   color?: string;
+  fontSize?: number;
   side?: BranchSide;
 };
 

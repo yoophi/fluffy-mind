@@ -267,6 +267,10 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    changeFontSize: (id: string, fontSize?: number) => {
+      if (busy.current) return;
+      setMap(current => ({ ...current, nodes: current.nodes.map(node => node.id === id ? { ...node, fontSize } : node) }));
+    },
     changeColor: (id: string, color?: string) => {
       if (busy.current) return;
       setMap(current => ({ ...current, nodes: current.nodes.map(node => node.id === id ? { ...node, color } : node) }));
