@@ -1,3 +1,4 @@
+import { visibleNodes } from "../model/visible-nodes";
 import { TopicTitle } from "./topic-title";
 import { Toolbar, IconButton } from "@yoophi/app-kit-react";
 import { Button } from "@yoophi/ui/components/button";
@@ -84,7 +85,20 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
   const staticLayout = useMemo(() => nodeGraph ? source : layoutMap({
     version: 1, rootId: source.nodes[0].id, nodes: source.nodes,
   }, sizes, initialLayout, originalTree.current), [nodeGraph, source, sizes, initialLayout]);
-  const layout = nodeGraph && graphFrame?.source === source ? graphFrame.layout : staticLayout;
+  const fullLayout = nodeGraph && graphFrame?.source === source ? graphFrame.layout : staticLayout;
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const layout = useMemo(() => {
+    const nodes = visibleNodes(fullLayout.nodes, collapsed);
+    return nodes === fullLayout.nodes ? fullLayout : { ...fullLayout, nodes, byId: new Map(nodes.map(n => [n.id, n])) };
+  }, [fullLayout, collapsed]);
+
+  function toggleBranch(node: PlacedNode) {
+    const next = new Set(collapsed);
+    if (next.has(node.id)) next.delete(node.id);
+    else next.add(node.id);
+    setCollapsed(next);
+    onSelect(node.id, nodeGraph ? "node_graph" : "mind_map");
+  }
 
 
   useLayoutEffect(() => {
@@ -217,10 +231,10 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     if (!snapshot) return;
     snapshot.current = {
       engine: "branch-underline-v1",
-      boxes: Object.fromEntries(layout.nodes.map(({ id, x, y, width, height }) => [id, { x, y, width, height }])),
+      boxes: Object.fromEntries(fullLayout.nodes.map(({ id, x, y, width, height }) => [id, { x, y, width, height }])),
       viewport: { centerX: (size.width / 2 - view.x) / view.scale, centerY: (size.height / 2 - view.y) / view.scale, zoom: view.scale },
     };
-  }, [layout, size, view.x, view.y, view.scale, snapshot]);
+  }, [fullLayout, size, view.x, view.y, view.scale, snapshot]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -362,7 +376,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
 
             })}
           </svg>
-          {layout.nodes.map((node) => {
+          {fullLayout.nodes.map((node) => {
             const position = { left: node.x, top: node.y };
             const appearance = {
               className: "mindmap-node",
@@ -373,7 +387,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
               "data-dragged": dragging?.id === node.id,
               "data-drop": dragging?.target.kind !== "sibling" && dragging?.target.id === node.id
                 ? dragging.target.kind : undefined,
-              style: { ...position, ...(nodeGraph && {
+              style: { ...position, visibility: layout.byId.has(node.id) ? undefined : "hidden", ...(nodeGraph && {
                 "--diameter": `${treeRadius(node.depth) * 2}px`,
                 "--node-fill": ["#ff6b6b", "#4ecdc4", "#45b7d1", "#96ceb4"][Math.min(node.depth, 3)],
               }) } as CSSProperties,
@@ -412,6 +426,9 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
                     event.stopPropagation();
                     runTopicKey(event.key, node.id);
                   }} />}
+                {node.subtreeDepth > 0 && <button type="button" className="canvas-branch-toggle" data-side={node.direction}
+                  aria-expanded={!collapsed.has(node.id)} aria-label={`${node.title} 하위 노드 ${collapsed.has(node.id) ? "펼치기" : "접기"}`}
+                  disabled={disabled} onClick={() => toggleBranch(node)}>{collapsed.has(node.id) ? "[+]" : "[-]"}</button>}
                 {node.note && <button className="canvas-note-icon" type="button"
                   aria-label={`노트 보기: ${node.title}`} disabled={disabled}
                   onClick={() => onOpenNote?.(node.id)}><NotebookText size={14} /></button>}
