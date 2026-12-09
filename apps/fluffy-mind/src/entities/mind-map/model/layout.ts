@@ -34,6 +34,7 @@ export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>, s
   function build(node: MapNode, depth: number, branch: number, direction: BranchSide): PlacedNode {
     const item = { ...node, ...(sizes?.get(node.id) ?? defaultSize), depth, branch, direction, taskTotal: node.status ? 1 : 0, taskDone: node.status === "done" ? 1 : 0, subtreeDepth: 0, x: 0, y: 0 };
     nodes.push(item);
+    placed.set(node.id, item);
     let childrenHeight = 0;
     (children.get(node.id) ?? []).forEach((child, index) => {
       const sub = build(child, depth + 1, depth === 0 ? index : branch, depth === 0 ? child.side ?? "right" : direction);
@@ -46,8 +47,8 @@ export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>, s
     return item;
   }
 
-  const root = build(byId.get(map.rootId)!, 0, 0, "right");
-  const placed = new Map(nodes.map(node => [node.id, node]));
+  const roots = [byId.get(map.rootId)!, ...map.nodes.filter(node => node.parentId === null && node.id !== map.rootId)];
+  const placed = new Map<string, PlacedNode>();
   function position(parent: PlacedNode, group: MapNode[], direction: BranchSide) {
     const height = group.reduce((sum, child) => sum + subtreeHeights.get(child.id)! + siblingGap, -siblingGap);
     let top = parent.y + (parent.height - height) / 2;
@@ -60,37 +61,49 @@ export function layoutMap(map: MindMap, sizes?: ReadonlyMap<string, NodeSize>, s
       top += span + siblingGap;
     }
   }
-  const branches = children.get(root.id) ?? [];
-  for (const side of ["left", "right"] as const) {
-    position(root, branches.filter(node => (node.side ?? "right") === side), side);
-  }
-  if (saved?.engine === "branch-underline-v1" && saved.boxes) {
-    // A side is a separate subtree of the root. Keep its saved positions when its
-    // measured labels still fit. Otherwise keep the collision-free automatic layout.
+  for (const rootNode of roots) {
+    const start = nodes.length;
+    const root = build(rootNode, 0, 0, "right");
+    const tree = nodes.slice(start);
+    const branches = children.get(root.id) ?? [];
     for (const side of ["left", "right"] as const) {
-      const group = nodes.filter(node => node.depth > 0 && node.direction === side);
-      const previous = original?.nodes.filter(node => node.depth > 0 && node.direction === side);
-      if (previous && (previous.length !== group.length || group.some((node, i) =>
-        node.id !== previous[i].id || node.parentId !== previous[i].parentId || node.title !== previous[i].title))) continue;
-      const rootBox = saved.boxes[root.id];
-      if (!rootBox || !Number.isFinite(rootBox.x) || !Number.isFinite(rootBox.y)) continue;
-      const compatible = [root, ...group].every(node => {
-        const box = saved.boxes[node.id];
-        return box && [box.x, box.y, box.width, box.height].every(Number.isFinite)
-          && box.width > 0 && box.height > 0 && Math.abs(box.x) < 1e8 && Math.abs(box.y) < 1e8
-          && Math.abs(node.width - box.width) <= 1 && Math.abs(node.height - box.height) <= 1;
-      });
-      if (!compatible) continue;
-      const rects = [root, ...group].map(node => saved.boxes[node.id]);
-      const overlaps = rects.some((a, index) => rects.slice(index + 1).some(b =>
-        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
-      if (overlaps || group.some(node => {
-        const box = saved.boxes[node.id];
-        return side === "left" ? box.x + box.width > rootBox.x : box.x < rootBox.x + rootBox.width;
-      })) continue;
-      for (const node of group) {
-        node.x = saved.boxes[node.id].x - rootBox.x;
-        node.y = saved.boxes[node.id].y - rootBox.y;
+      position(root, branches.filter(node => (node.side ?? "right") === side), side);
+    }
+    const treeIds = new Set(tree.map(node => node.id));
+    if (saved?.engine === "branch-underline-v1" && saved.boxes) {
+      // A side is a separate subtree of the root. Keep its saved positions when its
+      // measured labels still fit. Otherwise keep the collision-free automatic layout.
+      for (const side of ["left", "right"] as const) {
+        const group = tree.filter(node => node.depth > 0 && node.direction === side);
+        const previous = original?.nodes.filter(node => treeIds.has(node.id) && node.depth > 0 && node.direction === side);
+        if (previous && (previous.length !== group.length || group.some((node, i) =>
+          node.id !== previous[i].id || node.parentId !== previous[i].parentId || node.title !== previous[i].title))) continue;
+        const rootBox = saved.boxes[root.id];
+        if (!rootBox || !Number.isFinite(rootBox.x) || !Number.isFinite(rootBox.y)) continue;
+        const compatible = [root, ...group].every(node => {
+          const box = saved.boxes[node.id];
+          return box && [box.x, box.y, box.width, box.height].every(Number.isFinite)
+            && box.width > 0 && box.height > 0 && Math.abs(box.x) < 1e8 && Math.abs(box.y) < 1e8
+            && Math.abs(node.width - box.width) <= 1 && Math.abs(node.height - box.height) <= 1;
+        });
+        if (!compatible) continue;
+        const rects = [root, ...group].map(node => saved.boxes[node.id]);
+        const overlaps = rects.some((a, index) => rects.slice(index + 1).some(b =>
+          a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
+        if (overlaps || group.some(node => {
+          const box = saved.boxes[node.id];
+          return side === "left" ? box.x + box.width > rootBox.x : box.x < rootBox.x + rootBox.width;
+        })) continue;
+        for (const node of group) {
+          node.x = saved.boxes[node.id].x - rootBox.x;
+          node.y = saved.boxes[node.id].y - rootBox.y;
+        }
+      }
+    }
+    if (rootNode.rootPosition) {
+      for (const item of tree) {
+        item.x += rootNode.rootPosition.x;
+        item.y += rootNode.rootPosition.y;
       }
     }
   }

@@ -96,6 +96,19 @@ mod tests {
     }
 
     #[test]
+    fn positioned_trees_round_trip_and_unanchored_extra_roots_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = dir.path().join("canvas.json");
+        let yaml = dir.path().join("canvas.yaml");
+        fs::write(&json, r#"{"version":1,"rootId":"a","nodes":[{"id":"a","title":"First"},{"id":"b","title":"Second","rootPosition":{"x":-130,"y":200}},{"id":"c","parentId":"b","side":"left","title":"Child"}]}"#).unwrap();
+        let mut doc = read_document(&json).unwrap();
+        write_document(&yaml, &doc).unwrap();
+        assert_eq!(read_document(&yaml).unwrap(), doc);
+        doc.map.nodes[1].root_position = None;
+        assert!(doc.validate().is_err());
+    }
+
+    #[test]
     fn embedded_photo_survives_save_and_external_image_urls_are_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let json = dir.path().join("map.json");

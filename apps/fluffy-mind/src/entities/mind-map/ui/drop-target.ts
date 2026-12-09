@@ -10,18 +10,20 @@ export type DropTarget =
  * pointer, or between its own siblings with the insertion line's position.
  */
 export function findDrop(layout: MapLayout, node: PlacedNode, mapX: number, mapY: number): DropTarget {
-  const side = mapX < layout.nodes[0].width / 2 ? "left" : "right";
+  const parent = layout.byId.get(node.parentId!)!;
   const target = layout.nodes.find((candidate) =>
     candidate.id !== node.id &&
     mapX >= candidate.x && mapX <= candidate.x + candidate.width &&
     mapY >= candidate.y + 7 && mapY <= candidate.y + candidate.height - 7,
   );
   if (target) {
+    const side = mapX < target.x + target.width / 2 ? "left" : "right";
     return { kind: canMoveTo(layout, node, target) ? "parent" : "invalid", id: target.id, side };
   }
 
   const parentId = node.parentId!;
-  const rootBranch = parentId === layout.nodes[0].id;
+  const rootBranch = parent.parentId === null;
+  const side = mapX < parent.x + parent.width / 2 ? "left" : "right";
   const direction = rootBranch ? side : node.direction;
   const siblings = layout.nodes.filter((candidate) =>
     candidate.id !== node.id && candidate.parentId === parentId && candidate.direction === direction,
@@ -34,7 +36,7 @@ export function findDrop(layout: MapLayout, node: PlacedNode, mapX: number, mapY
     parentId,
     side: direction,
     beforeId: before?.id ?? null,
-    x: (before ?? after)?.x ?? (direction === node.direction ? node.x : layout.nodes[0].width - node.x - node.width),
+    x: (before ?? after)?.x ?? (direction === node.direction ? node.x : 2 * parent.x + parent.width - node.x - node.width),
     width: (before ?? after ?? node).width,
     y: before && after ? (before.y + after.y + after.height) / 2
       : before ? before.y - 10

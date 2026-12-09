@@ -34,6 +34,8 @@ pub enum TaskStatus {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_position: Option<RootPosition>,
     pub id: String,
     pub parent_id: Option<String>,
     pub title: String,
@@ -51,6 +53,12 @@ pub struct Node {
     pub side: Option<BranchSide>,
 }
 
+#[derive(schemars::JsonSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RootPosition {
+    pub x: i32,
+    pub y: i32,
+}
+
 fn map_version() -> u8 {
     VERSION
 }
@@ -65,7 +73,12 @@ impl MindMap {
         }
 
         let mut ids = HashSet::new();
-        let mut root_found = false;
+        let roots: HashSet<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| n.parent_id.is_none())
+            .map(|n| n.id.as_str())
+            .collect();
         let mut children = HashMap::<&str, Vec<&str>>::new();
 
         for node in &self.nodes {
@@ -100,21 +113,29 @@ impl MindMap {
                     return Err("Node color must be a six-digit hex color (#RRGGBB).");
                 }
             }
-            if node.side.is_some() && node.parent_id.as_deref() != Some(self.root_id.as_str()) {
+            if node.side.is_some()
+                && !node
+                    .parent_id
+                    .as_deref()
+                    .is_some_and(|parent| roots.contains(parent))
+            {
                 return Err("Only a branch attached to the root can have a side.");
             }
-            match (id == self.root_id, node.parent_id.as_deref()) {
-                (true, None) => root_found = true,
-                (false, Some(parent)) => children.entry(parent).or_default().push(id),
-                _ => return Err("The document must have exactly one root node."),
+            if let Some(parent) = node.parent_id.as_deref() {
+                if node.root_position.is_some() {
+                    return Err("Only a root can have a canvas position.");
+                }
+                children.entry(parent).or_default().push(id);
+            } else if id != self.root_id && node.root_position.is_none() {
+                return Err("An additional root needs a canvas position.");
             }
         }
 
-        if !root_found {
+        if !roots.contains(self.root_id.as_str()) {
             return Err("The document root is missing.");
         }
 
-        let mut stack = vec![(self.root_id.as_str(), 0)];
+        let mut stack: Vec<_> = roots.into_iter().map(|id| (id, 0)).collect();
         let mut reachable = 0;
         while let Some((id, depth)) = stack.pop() {
             if depth > MAX_DEPTH {
@@ -153,6 +174,9 @@ impl MindMap {
         if before_id.is_some() && !self.nodes.iter().any(is_sibling) {
             return Err("beforeId must identify a sibling under the destination parent.");
         }
+        if self.nodes[index].parent_id.is_none() {
+            return Err("A root cannot be moved under another node.");
+        }
         let mut node = self.nodes.remove(index);
         let at = self
             .nodes
@@ -160,8 +184,14 @@ impl MindMap {
             .position(is_sibling)
             .unwrap_or(self.nodes.len());
         // Only root branches have a side; one that stays on the root keeps it unless a new side is given.
-        let under_root = parent_id == self.root_id;
-        let was_root_branch = node.parent_id.as_deref() == Some(self.root_id.as_str());
+        let under_root = self
+            .nodes
+            .iter()
+            .any(|n| n.id == parent_id && n.parent_id.is_none());
+        let was_root_branch = self
+            .nodes
+            .iter()
+            .any(|n| Some(&n.id) == node.parent_id.as_ref() && n.parent_id.is_none());
         node.side = if !under_root {
             None
         } else if side.is_some() {
@@ -190,6 +220,7 @@ mod tests {
             color: None,
             font_size: None,
             photo: None,
+            root_position: None,
             status: None,
             side,
         }

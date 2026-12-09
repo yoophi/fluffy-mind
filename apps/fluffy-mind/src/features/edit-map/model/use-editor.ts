@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
+  addRoot, placeRoot, reroot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
   newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
@@ -268,6 +268,14 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    rootAction: (action: "add" | "move" | "reroot", id: string, point: CanvasPoint) => {
+      if (busy.current) return;
+      try {
+        const current = snapshot.current.map;
+        const next = action === "add" ? addRoot(current, point) : action === "move" ? placeRoot(current, id, point) : reroot(current, id, point);
+        setMap(next);
+      } catch (cause) { setError(String(cause)); }
+    },
     changePhoto: (id: string, file?: File) => runFileAction(async () => {
       const photo = file ? await readNodePhoto(file) : undefined;
       const current = snapshot.current.map;
