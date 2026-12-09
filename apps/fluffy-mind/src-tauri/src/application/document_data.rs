@@ -29,6 +29,9 @@ struct NodeData {
     /// Optional title color in #RRGGBB format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     color: Option<String>,
+    /// Optional title size in pixels (12 through 48).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    font_size: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Optional canvas side for a direct child of the root. Defaults to right.
     side: Option<SideData>,
@@ -55,6 +58,7 @@ impl From<DocumentData> for MindMap {
                     parent_id: node.parent_id,
                     title: node.title,
                     note: node.note,
+                    font_size: node.font_size,
                     color: node.color,
                     side: node.side.map(|side| match side {
                         SideData::Left => BranchSide::Left,
@@ -80,6 +84,7 @@ impl From<&MindMap> for DocumentData {
                     parent_id: node.parent_id.clone(),
                     title: node.title.clone(),
                     note: node.note.clone(),
+                    font_size: node.font_size,
                     color: node.color.clone(),
                     side: node.side.map(|side| match side {
                         BranchSide::Left => SideData::Left,

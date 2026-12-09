@@ -397,7 +397,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
                     if (!ignorePointerClick.current) onEdit(node.id);
                   }}
                 >
-                  <TopicIcon node={node} /><span className="mindmap-node-title">{node.title}</span><ChildProgress node={node} />
+                  <TopicIcon node={node} /><span className="mindmap-node-title" style={node.fontSize ? { fontSize: node.fontSize, lineHeight: 1.35 } : undefined}>{node.title}</span><ChildProgress node={node} />
                 </button>
                 {!nodeGraph && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}
                   data-key-proxy="idle" disabled={disabled} rows={1}

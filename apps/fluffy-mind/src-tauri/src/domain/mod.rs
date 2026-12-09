@@ -43,6 +43,8 @@ pub struct Node {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<BranchSide>,
 }
@@ -71,6 +73,12 @@ impl MindMap {
             }
             if node.title.trim().is_empty() || node.title.chars().count() > MAX_TITLE_LENGTH {
                 return Err("Every node needs a title of at most 160 characters.");
+            }
+            if node
+                .font_size
+                .is_some_and(|size| !(12..=48).contains(&size))
+            {
+                return Err("Node title size must be between 12 and 48 pixels.");
             }
             if let Some(color) = &node.color {
                 if !color
@@ -168,6 +176,7 @@ mod tests {
             title: id.into(),
             note: None,
             color: None,
+            font_size: None,
             status: None,
             side,
         }

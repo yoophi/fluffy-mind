@@ -96,6 +96,25 @@ mod tests {
     }
 
     #[test]
+    fn title_size_round_trips_and_invalid_sizes_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = dir.path().join("old.json");
+        let yaml = dir.path().join("resized.yaml");
+        fs::write(&json, JSON).unwrap();
+        let mut doc = read_document(&json).unwrap();
+        assert_eq!(doc.map.nodes[0].font_size, None);
+        for size in [Some(12), Some(48), None] {
+            doc.map.nodes[0].font_size = size;
+            write_document(&yaml, &doc).unwrap();
+            assert_eq!(read_document(&yaml).unwrap().map.nodes[0].font_size, size);
+        }
+        for size in [11, 49] {
+            doc.map.nodes[0].font_size = Some(size);
+            assert!(write_document(&yaml, &doc).is_err());
+        }
+    }
+
+    #[test]
     fn markdown_survives_yaml_and_map_edits_byte_for_byte() {
         let dir = tempfile::tempdir().unwrap();
         let md = dir.path().join("notes.md");
