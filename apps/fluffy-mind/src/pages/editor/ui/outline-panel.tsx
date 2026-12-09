@@ -1,9 +1,9 @@
-import { NotebookText, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
-import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, statusLabels, TopicTitle, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
+import { canMoveTo, visibleNodes, statusLabels, TopicTitle, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
 import { isComposing, inspectorInput, useLatest } from "../../../shared/key-proxy";
 
 type Props = {
@@ -78,10 +78,32 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
   const [dragId, setDragId] = useState<string | null>(null);
   const [marker, setMarker] = useState<Marker>();
 
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const visible = useMemo(() => ({ ...layout, nodes: visibleNodes(layout.nodes, collapsed) }), [layout, collapsed]);
+
+  function toggle(id: string) {
+    const next = new Set(collapsed);
+    if (next.has(id)) next.delete(id);
+    else {
+      next.add(id);
+      let parent = layout.byId.get(selectedId ?? "")?.parentId;
+      while (parent && parent !== id) parent = layout.byId.get(parent)?.parentId;
+      if (parent === id) select(id);
+    }
+    setCollapsed(next);
+  }
+
   useImperativeHandle(ref, () => ({ focusRow }));
-  const live = useLatest({ layout, select, insert, move });
+  const live = useLatest({ layout: visible, select, insert, move });
 
   function focusRow(id: string) {
+    const next = new Set(collapsed);
+    let parent = layout.byId.get(id)?.parentId;
+    while (parent) {
+      next.delete(parent);
+      parent = layout.byId.get(parent)?.parentId;
+    }
+    if (next.size !== collapsed.size) flushSync(() => setCollapsed(next));
     const row = list.current?.querySelector<HTMLElement>(`li[data-row-id="${CSS.escape(id)}"]`);
     (row?.querySelector<HTMLElement>(".outline-row-keys") ?? row?.querySelector<HTMLElement>(":scope > button:first-child"))?.focus();
   }
@@ -156,10 +178,10 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
       if (!delta) return;
       const previous = scroll.scrollTop;
       scroll.scrollTop += delta;
-      if (previous !== scroll.scrollTop) setMarker(dropAt(list.current, layout, p.id, p.x, p.y)?.marker);
+      if (previous !== scroll.scrollTop) setMarker(dropAt(list.current, visible, p.id, p.x, p.y)?.marker);
     }, 32);
     return () => { window.clearInterval(timer); window.removeEventListener("keydown", escape); };
-  }, [dragId, layout]);
+  }, [dragId, visible]);
 
   function track(event: PointerEvent<HTMLUListElement>) {
     const p = pointer.current;
@@ -169,7 +191,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
     if (!suppressClick.current && Math.hypot(p.x - p.startX, p.y - p.startY) < 5) return;
     suppressClick.current = true;
     setDragId(p.id);
-    setMarker(dropAt(event.currentTarget, layout, p.id, p.x, p.y)?.marker);
+    setMarker(dropAt(event.currentTarget, visible, p.id, p.x, p.y)?.marker);
   }
 
   return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="Document outline">
@@ -178,13 +200,13 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
       onPointerUp={event => {
         const p = pointer.current;
         if (!p || p.pointerId !== event.pointerId) return;
-        const drop = suppressClick.current && dropAt(event.currentTarget, layout, p.id, event.clientX, event.clientY);
+        const drop = suppressClick.current && dropAt(event.currentTarget, visible, p.id, event.clientX, event.clientY);
         cancel();
         // A jittery click that crossed the drag threshold but dropped nowhere stays a click.
         suppressClick.current = Boolean(drop && drop.target);
         if (drop && drop.target) move(p.id, drop.target);
       }}>
-      {layout.nodes.map(node => <li key={node.id} data-row-id={node.id}
+      {visible.nodes.map(node => <li key={node.id} data-row-id={node.id}
         data-drop={marker?.rowId === node.id ? marker.placement : undefined}
         data-dragging={dragId === node.id} style={{ paddingLeft: Math.min(node.depth, 7) * 13 }}>
         <Button type="button" variant="ghost" disabled={disabled}
@@ -206,6 +228,12 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
           <TopicIcon node={node} /><span className="editor-outline-label" style={{ color: node.color }}><TopicTitle title={node.title} /></span><ChildProgress node={node} />
         </Button>
+        {node.subtreeDepth > 0 && <button type="button" className="outline-branch-toggle"
+          disabled={disabled} aria-expanded={!collapsed.has(node.id)}
+          aria-label={`${node.title} 하위 항목 ${collapsed.has(node.id) ? "펼치기" : "접기"}`}
+          onClick={() => toggle(node.id)}>
+          {collapsed.has(node.id) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+        </button>}
         {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
           className="outline-row-keys" data-key-proxy="idle"
           {...inspectorInput(seed => edit(node.id, seed))}

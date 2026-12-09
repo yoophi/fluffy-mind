@@ -46,8 +46,10 @@
 .editor-outline button { height: auto; min-height: 32px; white-space: normal; }
 .editor-outline-label { min-width: 0; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.editor-outline li { position: relative; }
-.editor-outline li > button:first-child { padding-right: 30px; }
+.editor-outline li { position: relative; display: flex; align-items: center; }
+.editor-outline .outline-branch-toggle { order: -1; flex: 0 0 20px; display: grid; place-items: center; cursor: pointer; }
+.editor-outline li:not(:has(.outline-branch-toggle)) > button:first-child { margin-left: 20px; }
+.editor-outline li > button:first-child { flex: 1; min-width: 0; padding-right: 30px; }
 .editor-outline .outline-note-action {
   position: absolute; top: 50%; right: 2px; transform: translateY(-50%);
   width: 26px; height: 26px; min-height: 0; padding: 0; display: flex;

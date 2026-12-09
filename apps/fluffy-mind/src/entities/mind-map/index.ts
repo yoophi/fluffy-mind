@@ -5,3 +5,4 @@ export { insertNode, moveNode, removeNodes, subtreeIds, toMarkdownOutline } from
 export { MindMapCanvas, type CanvasView } from "./ui/mind-map-canvas";
 export { TopicIcon, ChildProgress, ProgressRing, TaskStatusControl } from "./ui/task-status";
 export { TopicTitle } from "./ui/topic-title";
+export { visibleNodes } from "./model/visible-nodes";
