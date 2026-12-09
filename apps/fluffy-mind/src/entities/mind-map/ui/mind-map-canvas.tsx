@@ -31,7 +31,8 @@ type Props = {
   initialLayout?: SavedLayout | null;
   snapshot?: { current: SavedLayout | null };
   selectedId: string | null;
-  onRootAction?: (action: "add" | "move" | "reroot", id: string, point: Point) => void;
+  onAttachRoot?: (id: string, targetId: string) => void;
+  onRootAction?: (action: "add" | "move" | "reroot" | "detach", id: string, point: Point) => void;
   onDeselect?: () => void;
   disabled?: boolean;
   onOpenNote?: (id: string) => void;
@@ -68,7 +69,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   );
 }
 
-function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, onRootAction, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
+function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, onAttachRoot, onRootAction, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -350,7 +351,18 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     if (commit && current.kind === "pan" && current.background && !current.moved) onDeselect?.();
     if (current.kind === "root") {
       setRootDrag(null);
-      if (commit && current.moved) onRootAction?.("move", current.node.id, {
+      if (!commit || !current.moved) return;
+      const pointer = point(event);
+      const x = (pointer.x - view.x) / view.scale;
+      const y = (pointer.y - view.y) / view.scale;
+      const target = layout.nodes.find(node => {
+        if (x < node.x || x > node.x + node.width || y < node.y || y > node.y + node.height) return false;
+        let root = node;
+        while (root.parentId !== null) root = layout.byId.get(root.parentId)!;
+        return root.id !== current.node.id;
+      });
+      if (target) { onAttachRoot?.(current.node.id, target.id); return; }
+      onRootAction?.("move", current.node.id, {
         x: current.node.x + (event.clientX - current.x) / view.scale,
         y: current.node.y + (event.clientY - current.y) / view.scale,
       });
@@ -392,7 +404,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
           if (node && !node.parentId) { setMenu(null); return; }
           const rect = event.currentTarget.getBoundingClientRect();
           const x = event.clientX - rect.left, y = event.clientY - rect.top;
-          setMenu({ id: node?.id ?? null, local: { x: Math.max(0, Math.min(x, rect.width - 180)), y: Math.max(0, Math.min(y, rect.height - 40)) },
+          setMenu({ id: node?.id ?? null, local: { x: Math.max(0, Math.min(x, rect.width - 180)), y: Math.max(0, Math.min(y, rect.height - (node ? 76 : 40))) },
             world: node ? { x: node.x, y: node.y } : { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale } });
         }}
         onPointerDown={startGesture}
@@ -492,6 +504,11 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
             onRootAction?.(menu.id ? "reroot" : "add", menu.id ?? "", menu.world);
             setMenu(null);
           }}>{menu.id ? "이 노드를 루트로 설정" : "새 루트 노드 만들기"}</button>
+          {menu.id && <button type="button" onClick={() => {
+            setView(view);
+            onRootAction?.("detach", menu.id!, menu.world);
+            setMenu(null);
+          }}>연결 끊기(Detach)</button>}
         </div>}
         {region && <div className="mindmap-region" style={{ left: region.x, top: region.y, width: region.width, height: region.height }} />}
         {dragging && (

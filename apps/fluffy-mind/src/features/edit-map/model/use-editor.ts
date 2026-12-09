@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  addRoot, placeRoot, reroot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
+  addRoot, attachRoot, detachNode, placeRoot, reroot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
   newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
@@ -268,11 +268,16 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
-    rootAction: (action: "add" | "move" | "reroot", id: string, point: CanvasPoint) => {
+    attachRoot: (id: string, targetId: string) => {
+      if (busy.current) return;
+      try { setMap(attachRoot(snapshot.current.map, id, targetId)); }
+      catch (cause) { setError(String(cause)); }
+    },
+    rootAction: (action: "add" | "move" | "reroot" | "detach", id: string, point: CanvasPoint) => {
       if (busy.current) return;
       try {
         const current = snapshot.current.map;
-        const next = action === "add" ? addRoot(current, point) : action === "move" ? placeRoot(current, id, point) : reroot(current, id, point);
+        const next = action === "add" ? addRoot(current, point) : action === "move" ? placeRoot(current, id, point) : action === "detach" ? detachNode(current, id, point) : reroot(current, id, point);
         setMap(next);
       } catch (cause) { setError(String(cause)); }
     },

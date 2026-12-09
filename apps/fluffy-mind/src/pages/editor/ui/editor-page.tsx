@@ -161,6 +161,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onEdit={editor.edit}
                     onInsert={editor.insert}
                     onRootAction={editor.rootAction}
+                    onAttachRoot={editor.attachRoot}
                     onMove={editor.move}
                   />
                   <AgentChat agent={agent} selected={editor.selectedId ? { id: editor.selected.id, title: editor.selected.title } : null} />

@@ -45,3 +45,32 @@ export function reroot(map: MindMap, id: string, point: CanvasPoint): MindMap {
   }
   return result;
 }
+
+export function detachNode(map: MindMap, id: string, point: CanvasPoint): MindMap {
+  return { ...map, nodes: map.nodes.map(node => node.id === id && node.parentId !== null
+    ? { ...node, parentId: null, side: undefined, rootPosition: position(point) } : node) };
+}
+
+export function attachRoot(map: MindMap, id: string, targetId: string): MindMap {
+  const { byId, children } = indexNodes(map);
+  if (byId.get(id)?.parentId !== null) return map;
+  let ancestor = byId.get(targetId);
+  if (!ancestor) return map;
+  let targetDepth = 0;
+  while (ancestor.parentId !== null) {
+    ancestor = byId.get(ancestor.parentId)!;
+    targetDepth++;
+  }
+  if (ancestor.id === id) return map;
+  const stack = [{ id, depth: targetDepth + 1 }];
+  while (stack.length) {
+    const current = stack.pop()!;
+    if (current.depth > maxDepth) throw new Error("연결하면 최대 깊이 64를 초과합니다.");
+    for (const child of children.get(current.id) ?? []) stack.push({ id: child.id, depth: current.depth + 1 });
+  }
+  return { ...map, rootId: map.rootId === id ? ancestor.id : map.rootId, nodes: map.nodes.map(node => {
+    if (node.id === id) return { ...node, parentId: targetId, rootPosition: undefined };
+    if (node.parentId === id && node.side) return { ...node, side: undefined };
+    return node;
+  }) };
+}
