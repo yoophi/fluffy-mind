@@ -373,7 +373,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
               "data-dragged": dragging?.id === node.id,
               "data-drop": dragging?.target.kind !== "sibling" && dragging?.target.id === node.id
                 ? dragging.target.kind : undefined,
-              style: { ...position, color: node.color, ...(nodeGraph && {
+              style: { ...position, ...(nodeGraph && {
                 "--diameter": `${treeRadius(node.depth) * 2}px`,
                 "--node-fill": ["#ff6b6b", "#4ecdc4", "#45b7d1", "#96ceb4"][Math.min(node.depth, 3)],
               }) } as CSSProperties,
@@ -398,7 +398,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
                     if (!ignorePointerClick.current) onEdit(node.id);
                   }}
                 >
-                  <TopicIcon node={node} /><span className="mindmap-node-title" style={node.fontSize ? { fontSize: node.fontSize, lineHeight: 1.35 } : undefined}><TopicTitle title={node.title} /></span><ChildProgress node={node} />
+                  <TopicIcon node={node} /><span className="mindmap-node-title" style={{ color: node.color, fontSize: node.fontSize, lineHeight: node.fontSize ? 1.35 : undefined }}><TopicTitle title={node.title} /></span><ChildProgress node={node} />
                 </button>
                 {!nodeGraph && selectedId === node.id && <textarea className="mindmap-topic-keys" aria-label={node.title}
                   data-key-proxy="idle" disabled={disabled} rows={1}

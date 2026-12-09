@@ -52,9 +52,9 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
         {Array.from({ length: 37 }, (_, index) => 12 + index).map(size =>
           <option key={size} value={size}>{size}px</option>)}
       </select></label>
-      <label>제목 색상<span className="inspector-color"><input type="color" aria-label="제목 색상" value={editor.selected.color ?? "#202020"}
+      <div role="group" aria-label="제목 색상" className="inspector-color-field"><label htmlFor="topic-title-color">제목 색상</label><span className="inspector-color"><input type="color" id="topic-title-color" value={editor.selected.color ?? "#202020"}
         onChange={e => editor.changeColor(editor.selected.id, e.target.value)} />
-        <button type="button" disabled={!editor.selected.color} onClick={() => editor.changeColor(editor.selected.id)}>기본색</button></span></label>
+        <button type="button" disabled={!editor.selected.color} onClick={() => editor.changeColor(editor.selected.id)}>기본색</button></span></div>
       {editor.selected.parentId && <label>부모 토픽<select value={editor.selected.parentId}
         onChange={e => editor.move(editor.selected.id, { parentId: e.target.value, side: editor.selected.direction, beforeId: null })}>
         {editor.layout.nodes.filter(node => canMoveTo(editor.layout, editor.selected, node)).map(node =>

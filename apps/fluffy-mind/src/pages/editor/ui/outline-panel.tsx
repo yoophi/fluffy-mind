@@ -204,7 +204,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
             focusRow(node.id);
           }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
-          <TopicIcon node={node} /><span className="editor-outline-label"><TopicTitle title={node.title} /></span><ChildProgress node={node} />
+          <TopicIcon node={node} /><span className="editor-outline-label" style={{ color: node.color }}><TopicTitle title={node.title} /></span><ChildProgress node={node} />
         </Button>
         {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
           className="outline-row-keys" data-key-proxy="idle"
