@@ -417,6 +417,7 @@ impl FluffyMindServer {
                 note: None,
                 color: None,
                 font_size: None,
+                photo: None,
                 status: None,
             });
         } else {

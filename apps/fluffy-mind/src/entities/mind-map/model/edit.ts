@@ -33,6 +33,7 @@ export function moveNode(map: MindMap, layout: MapLayout, id: string, { parentId
     note: node.note,
     color: node.color,
     fontSize: node.fontSize,
+    photo: node.photo,
     status: node.status,
     side: rootBranch && direction === "left" ? "left" : undefined,
   });

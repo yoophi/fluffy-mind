@@ -46,6 +46,12 @@ export function NodeInspector({ editor, noteMode, noteFocus, onNoteMode, deselec
           focusTopic();
         }} /></label>
       <label>작업 상태<TaskStatusControl node={editor.selected} change={editor.changeStatus} /></label>
+      <label>사진 첨부<input type="file" accept="image/*" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void editor.changePhoto(editor.selected.id, file);
+      }} /></label>
+      {editor.selected.photo && <button type="button" onClick={() => void editor.changePhoto(editor.selected.id)}>사진 제거</button>}
       <label>제목 크기<select value={editor.selected.fontSize ?? ""}
         onChange={e => editor.changeFontSize(editor.selected.id, Number(e.target.value) || undefined)}>
         <option value="">기본 크기</option>

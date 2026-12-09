@@ -1,3 +1,4 @@
+import { readNodePhoto } from "./node-photo";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
@@ -267,6 +268,15 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    changePhoto: (id: string, file?: File) => runFileAction(async () => {
+      const photo = file ? await readNodePhoto(file) : undefined;
+      const current = snapshot.current.map;
+      const nodes = current.nodes.map(node => node.id === id ? { ...node, photo } : node);
+      if (photo && nodes.reduce((bytes, node) => bytes + (node.photo?.length ?? 0), 0) > 3 * 1024 * 1024) {
+        throw new Error("이 문서의 사진 용량을 초과했습니다. 기존 사진을 제거한 후 다시 시도하세요.");
+      }
+      setMap({ ...current, nodes });
+    }),
     changeFontSize: (id: string, fontSize?: number) => {
       if (busy.current) return;
       setMap(current => ({ ...current, nodes: current.nodes.map(node => node.id === id ? { ...node, fontSize } : node) }));

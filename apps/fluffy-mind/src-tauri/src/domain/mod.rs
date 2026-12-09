@@ -45,6 +45,8 @@ pub struct Node {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub side: Option<BranchSide>,
 }
@@ -79,6 +81,16 @@ impl MindMap {
                 .is_some_and(|size| !(12..=48).contains(&size))
             {
                 return Err("Node title size must be between 12 and 48 pixels.");
+            }
+            if let Some(photo) = &node.photo {
+                let jpeg = photo.strip_prefix("data:image/jpeg;base64,").unwrap_or("");
+                if !jpeg.starts_with("/9j/")
+                    || !jpeg
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))
+                {
+                    return Err("Node photo must be an embedded JPEG.");
+                }
             }
             if let Some(color) = &node.color {
                 if !color
@@ -177,6 +189,7 @@ mod tests {
             note: None,
             color: None,
             font_size: None,
+            photo: None,
             status: None,
             side,
         }
