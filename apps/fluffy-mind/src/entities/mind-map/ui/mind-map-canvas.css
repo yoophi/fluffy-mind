@@ -184,3 +184,8 @@
 .topic-icon[data-status="done"] { color: var(--success); }
 .topic-icon[data-status="blocked"] { color: var(--destructive); }
 .topic-icon[data-status="doing"] { color: var(--primary); }
+
+:is(.mindmap-node-title, .editor-outline-label) strong { font-weight: 750; }
+:is(.mindmap-node-title, .editor-outline-label) em { font-style: italic; }
+:is(.mindmap-node-title, .editor-outline-label) code { font-family: monospace; background: var(--secondary); border-radius: 3px; }
+.topic-link-label { text-decoration: underline; }

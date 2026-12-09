@@ -3,7 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Button } from "@yoophi/ui/components/button";
 import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { canMoveTo, statusLabels, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
+import { canMoveTo, statusLabels, TopicTitle, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
 import { isComposing, inspectorInput, useLatest } from "../../../shared/key-proxy";
 
 type Props = {
@@ -204,7 +204,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
             focusRow(node.id);
           }}
           onDoubleClick={() => { if (!suppressClick.current) edit(node.id); }}>
-          <TopicIcon node={node} /><span className="editor-outline-label">{node.title}</span><ChildProgress node={node} />
+          <TopicIcon node={node} /><span className="editor-outline-label"><TopicTitle title={node.title} /></span><ChildProgress node={node} />
         </Button>
         {node.id === selectedId && <textarea rows={1} aria-label={node.title} disabled={disabled}
           className="outline-row-keys" data-key-proxy="idle"
