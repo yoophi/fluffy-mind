@@ -194,8 +194,8 @@
 
 .canvas-branch-toggle {
   position: absolute; z-index: 1; left: 100%; bottom: 0; transform: translateY(50%);
-  padding: 1px 2px; border: 0; background: var(--background); color: var(--foreground);
-  font: 600 12px/1.2 var(--app-font); cursor: pointer;
+  display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--secondary); color: var(--foreground); cursor: pointer;
 }
 .canvas-branch-toggle[data-side="left"] { left: auto; right: 100%; }
 [data-root="true"] > .canvas-branch-toggle { bottom: 50%; }
