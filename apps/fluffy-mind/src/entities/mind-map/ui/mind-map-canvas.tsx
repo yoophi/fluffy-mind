@@ -428,7 +428,7 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
                   }} />}
                 {node.subtreeDepth > 0 && <button type="button" className="canvas-branch-toggle" data-side={node.direction}
                   aria-expanded={!collapsed.has(node.id)} aria-label={`${node.title} 하위 노드 ${collapsed.has(node.id) ? "펼치기" : "접기"}`}
-                  disabled={disabled} onClick={() => toggleBranch(node)}>{collapsed.has(node.id) ? "[+]" : "[-]"}</button>}
+                  disabled={disabled} onClick={() => toggleBranch(node)}>{collapsed.has(node.id) ? <Plus size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}</button>}
                 {node.note && <button className="canvas-note-icon" type="button"
                   aria-label={`노트 보기: ${node.title}`} disabled={disabled}
                   onClick={() => onOpenNote?.(node.id)}><NotebookText size={14} /></button>}
