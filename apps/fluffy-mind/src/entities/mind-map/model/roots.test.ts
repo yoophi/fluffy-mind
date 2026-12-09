@@ -36,3 +36,16 @@ test("detach and attach keep descendants, reject cycles, and promote the receivi
   assert.equal(reversed.rootId, "strategy");
   assert.equal(reversed.nodes.find(node => node.id === "launch")?.parentId, "audience");
 });
+
+test("detaching twice preserves the inherited left side below an independent root", () => {
+  const map = demoMap();
+  map.nodes.push({ id: "detail", title: "Detail", parentId: "story" });
+  const creative = detachNode(map, "creative", { x: 80, y: 20 });
+  assert.equal(creative.nodes.find(node => node.id === "story")?.side, "left");
+  assert.equal(creative.nodes.find(node => node.id === "detail")?.side, undefined);
+  const story = detachNode(creative, "story", { x: 20, y: 20 });
+  assert.equal(story.nodes.find(node => node.id === "story")?.side, undefined);
+  assert.equal(story.nodes.find(node => node.id === "detail")?.side, "left");
+  const nested = detachNode(map, "story", { x: 20, y: 20 });
+  assert.equal(nested.nodes.find(node => node.id === "detail")?.side, "left");
+});

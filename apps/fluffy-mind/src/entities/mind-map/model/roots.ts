@@ -47,8 +47,22 @@ export function reroot(map: MindMap, id: string, point: CanvasPoint): MindMap {
 }
 
 export function detachNode(map: MindMap, id: string, point: CanvasPoint): MindMap {
-  return { ...map, nodes: map.nodes.map(node => node.id === id && node.parentId !== null
-    ? { ...node, parentId: null, side: undefined, rootPosition: position(point) } : node) };
+  const { byId } = indexNodes(map);
+  const detached = byId.get(id);
+  if (!detached || detached.parentId === null) return map;
+
+  // Only direct children of a root store their side. Deeper nodes inherit it.
+  let branch = detached;
+  let parent = byId.get(branch.parentId!)!;
+  while (parent.parentId !== null) {
+    branch = parent;
+    parent = byId.get(parent.parentId)!;
+  }
+  return { ...map, nodes: map.nodes.map(node => {
+    if (node.id === id) return { ...node, parentId: null, side: undefined, rootPosition: position(point) };
+    if (node.parentId === id && branch.side === "left") return { ...node, side: "left" };
+    return node;
+  }) };
 }
 
 export function attachRoot(map: MindMap, id: string, targetId: string): MindMap {
