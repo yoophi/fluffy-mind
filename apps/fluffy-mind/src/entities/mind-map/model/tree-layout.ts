@@ -11,12 +11,16 @@ function animateTree(
 ) {
   const root = source[0];
   const previousRoot = previous?.byId.get(root.id);
+  const detached = previousRoot != null && previousRoot.parentId !== null && source.every(node =>
+    node === root || previous?.byId.get(node.id)?.parentId === node.parentId);
+  const centerShiftX = previousRoot ? ((sizes.get(root.id)?.width ?? root.width) - previousRoot.width) / 2 : 0;
+  const centerShiftY = previousRoot ? treeRadius(0) - treeRadius(previousRoot.depth) : 0;
   const nodes = source.map(node => {
     const size = sizes.get(node.id) ?? node;
     const start = previous?.byId.get(node.id);
     return { ...node, fx: node === root ? root.x + size.width / 2 : null, fy: node === root ? root.y + treeRadius(0) : null, width: size.width, height: size.height,
-      x: start ? start.x + start.width / 2 + root.x - (previousRoot?.x ?? root.x) : node.x + node.width / 2,
-      y: start ? start.y + treeRadius(start.depth) + root.y - (previousRoot?.y ?? root.y) : node.y + node.height / 2 };
+      x: start ? start.x + start.width / 2 + root.x - (previousRoot?.x ?? root.x) + centerShiftX : node.x + node.width / 2,
+      y: start ? start.y + treeRadius(start.depth) + root.y - (previousRoot?.y ?? root.y) + centerShiftY : node.y + node.height / 2 };
   });
   const links = nodes.flatMap(node => node.parentId === null ? [] : [{ source: node.parentId, target: node.id }]);
   const simulation = forceSimulation(nodes)
@@ -41,10 +45,11 @@ function animateTree(
   // edited, or after this root is translated to a new anchor.
   const reuse = previousRoot?.parentId === null && source.every(node => {
     const old = previous?.byId.get(node.id);
-    const size = sizes.get(node.id) ?? node;
-    return old && old.parentId === node.parentId && old.depth === node.depth && old.width === size.width && old.height === size.height;
+    return old && old.parentId === node.parentId && old.depth === node.depth &&
+      old.title === node.title && old.fontSize === node.fontSize && old.photo === node.photo &&
+      (root.rootPosition || (old.width === (sizes.get(node.id) ?? node).width && old.height === (sizes.get(node.id) ?? node).height));
   });
-  if (reuse) {
+  if (reuse || detached) {
     publish();
   } else if (reducedMotion) {
     simulation.tick(104);
