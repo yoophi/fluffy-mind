@@ -1,9 +1,7 @@
-import { DocumentBar, Toolbar, IconButton } from "@yoophi/app-kit-react";
+import { Button, DocumentBar, IconButton, Toolbar } from "@yoophi/app-kit-react";
 import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
-import { Button } from "@yoophi/ui/components/button";
-import { CollapsibleResizablePanels } from "@yoophi/ui/components/collapsible-resizable-panels";
 import { isTauri } from "@tauri-apps/api/core";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ui/components/resizable";
+import { CollapsibleResizablePanels, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import type { NoteMode } from "./note-panel";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -110,18 +108,19 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
       {editor.error && (
         <div className="editor-error" role="alert">
           <span>{editor.error}</span>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss error" onClick={editor.clearError}><X size={17} /></Button>
+          <IconButton type="button" aria-label="Dismiss error" onClick={editor.clearError}><X size={17} /></IconButton>
         </div>
       )}
       <CollapsibleResizablePanels
-        className="editor-workspace flex-1"
+        className="editor-workspace"
         leftPanel={{
           id: "outline",
+          keepMounted: true,
           title: <span className="editor-outline-heading"><ListTree size={16} aria-hidden="true" /> Outline <span>{editor.map.nodes.length}</span></span>,
           defaultSize: "20%",
           minSize: "160px",
           maxSize: "340px",
-          contentClassName: "editor-outline-pane p-0",
+          contentClassName: "editor-outline-pane",
           content: <>
             <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selectedId}
               disabled={editor.pending} select={selectOutline} edit={editor.edit} insert={() => editor.insert(true)} openNote={openNote}
@@ -135,7 +134,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           showTitle: false,
           defaultSize: "80%",
           minSize: "420px",
-          contentClassName: "flex overflow-hidden p-0",
+          contentClassName: "editor-canvas-pane",
           content: (
             <ResizablePanelGroup orientation="horizontal" className="editor-inner-panels">
               <ResizablePanel id="map-surface" minSize="200px">

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Button } from "@yoophi/ui/components/button";
+import { Button } from "@yoophi/app-kit-react";
 import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { canMoveTo, visibleNodes, statusLabels, TopicTitle, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";

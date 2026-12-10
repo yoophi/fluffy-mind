@@ -222,3 +222,7 @@
 /* When the sidebar is narrow the state text gives way before the model name does. */
 .agent-bar-state { flex-shrink: 1000; }
 .node-inspector > .ak-inspector-section { display: flex; flex-direction: column; flex: 1 0 auto; }
+
+.editor-workspace { flex: 1; }
+.editor-outline-pane, .editor-canvas-pane { padding: 0; }
+.editor-canvas-pane { display: flex; overflow: hidden; }

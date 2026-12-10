@@ -1,7 +1,6 @@
 import { visibleNodes } from "../model/visible-nodes";
 import { TopicTitle } from "./topic-title";
 import { Toolbar, IconButton } from "@yoophi/app-kit-react";
-import { Button } from "@yoophi/ui/components/button";
 import { Focus, ScanSearch, Lock, Unlock, GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -58,11 +57,11 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
           { label: "마인드맵으로 보기", icon: GitFork, graph: false },
           { label: "그래프로 보기", icon: Waypoints, graph: true },
         ].map(({ label, icon: Icon, graph }) => (
-          <Button key={label} type="button" size="icon" variant={nodeGraph === graph ? "secondary" : "ghost"}
+          <IconButton key={label} type="button"
             aria-label={label} aria-pressed={nodeGraph === graph} onClick={() => { if (graph) setVisitedGraph(true); setNodeGraph(graph); }}>
             <Icon size={16} aria-hidden="true" />
             <span className="canvas-view-tooltip" aria-hidden="true">{label}</span>
-          </Button>
+          </IconButton>
         ))}
       </div>
     </section>
