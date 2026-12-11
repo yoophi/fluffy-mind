@@ -104,7 +104,7 @@ fn main() {
             inbound::open_mind_map,
             inbound::save_mind_map,
             inbound::export_markdown,
-            inbound::export_png,
+            inbound::save_png,
             inbound::set_original_export_available,
             inbound::agent::agent_connection,
             mcp::mcp_url,

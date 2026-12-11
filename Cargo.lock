@@ -1281,6 +1281,7 @@ name = "fluffy-mind"
 version = "2026.12.5"
 dependencies = [
  "axum 0.8.9",
+ "base64 0.22.1",
  "pulldown-cmark",
  "rmcp",
  "schemars 1.2.3",

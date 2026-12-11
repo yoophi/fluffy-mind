@@ -42,7 +42,7 @@ New maps and successful MCP edits fit the active canvas in the target window. Ca
 
 ## Check layout visually
 
-`capture_view({windowId})` returns the visible canvas as a PNG image, long side at most 1600 px. It keeps the document revision. When the user asks for a layout change, such as placement, alignment, overlap, or spacing, call `capture_view` before and after the change and look at both images to confirm the result.
+When the user asks for a layout change (placement, alignment, overlap, spacing), call `capture_view` before and after the change and check the picture by eye. Call `fit_view` first to get every node in the picture.
 
 ## Track work on topics
 

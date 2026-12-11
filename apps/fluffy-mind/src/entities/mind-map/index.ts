@@ -1,9 +1,9 @@
-export { openDocument, saveDocument, exportMarkdown, exportPng, type OpenedDocument, type SavedLayout } from "./api/documents";
+export { openDocument, saveDocument, exportMarkdown, savePng, type OpenedDocument, type SavedLayout } from "./api/documents";
 export { demoMap, maxDepth, maxNodes, maxTitleLength, newMap, type BranchSide, statusLabels, type ChangeStatus, type TaskStatus, type MapNode, type MoveTarget, type MindMap } from "./model/document";
 export { canMoveTo, layoutMap, type MapLayout } from "./model/layout";
 export { insertNode, moveNode, removeNodes, subtreeIds, toMarkdownOutline } from "./model/edit";
 export { MindMapCanvas, type CanvasView } from "./ui/mind-map-canvas";
-export { captureView } from "./ui/capture-view";
+export { canvasPng } from "./ui/canvas-image";
 export { TopicIcon, ChildProgress, ProgressRing, TaskStatusControl } from "./ui/task-status";
 export { TopicTitle } from "./ui/topic-title";
 export { visibleNodes } from "./model/visible-nodes";

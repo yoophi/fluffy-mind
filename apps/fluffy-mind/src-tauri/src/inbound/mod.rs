@@ -185,32 +185,28 @@ pub async fn export_markdown(
     .map_err(|e| e.to_string())?
 }
 
+/// Writes the canvas image the webview drew (base64 PNG) to a file the user picks. False when they cancel.
 #[tauri::command]
-pub async fn export_png(
-    window: WebviewWindow,
-    request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
-        return Err("Expected PNG bytes.".into());
-    };
-    let png = png.clone();
+pub async fn save_png(window: WebviewWindow, data: String, name: String) -> Result<bool, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let Some(selected) = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Export View as PNG")
+            .set_title("Export PNG")
             .add_filter("PNG image", &["png"])
-            .set_file_name("Mind map.png")
+            .set_file_name(format!("{name}.png"))
             .blocking_save_file()
         else {
-            return Ok(());
+            return Ok(false);
         };
         let path = selected.into_path().map_err(|e| e.to_string())?;
-        if extension(&path) != "png" {
-            return Err("Choose a .png filename.".into());
-        }
-        write_bytes(&path, &png)
+        write_bytes(&path, &bytes)?;
+        Ok(true)
     })
     .await
     .map_err(|e| e.to_string())?
