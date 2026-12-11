@@ -22,6 +22,10 @@ export function saveDocument(document: MindMap, previousPath: string | null, lay
   return invoke<string | null>("save_mind_map", { document, previousPath, layout, sourceMarkdown });
 }
 
+export function exportPng(png: Uint8Array) {
+  return invoke<void>("export_png", png);
+}
+
 export function exportMarkdown(filename: string, text: string) {
   return invoke<void>("export_markdown", { filename, text });
 }

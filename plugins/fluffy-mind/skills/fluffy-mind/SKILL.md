@@ -40,6 +40,10 @@ If the connection fails, check that fluffy-mind is running and the client is usi
 
 New maps and successful MCP edits fit the active canvas in the target window. Call `fit_view({windowId})` to fit once, or `set_zoom_mode({windowId, mode})` with `fit_view` to follow layout and window changes or `free` to keep the current center and scale. These commands preserve the document revision. Reading a map leaves its viewport in place.
 
+## Check layout visually
+
+`capture_view({windowId})` returns the visible canvas as a PNG image, long side at most 1600 px. It keeps the document revision. When the user asks for a layout change, such as placement, alignment, overlap, or spacing, call `capture_view` before and after the change and look at both images to confirm the result.
+
 ## Track work on topics
 
 An optional node `status` is one of `todo`, `doing`, `blocked`, or `done`. Ordinary topics omit it. Store the state here and preserve the topic title, note, and color.

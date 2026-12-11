@@ -63,9 +63,13 @@ pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
     if text.len() > MAX_DOCUMENT_BYTES {
         return Err("Document exceeds 4 MiB.".into());
     }
+    write_bytes(path, text.as_bytes())
+}
+
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or("Missing parent directory.")?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    tmp.write_all(text.as_bytes())
+    tmp.write_all(bytes)
         .and_then(|_| tmp.as_file().sync_all())
         .map_err(|e| e.to_string())?;
     tmp.persist(path).map_err(|e| e.to_string())?;

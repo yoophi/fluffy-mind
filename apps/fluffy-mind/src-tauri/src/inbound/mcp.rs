@@ -74,6 +74,9 @@ enum EditorUpdate<'a> {
     Viewport {
         mode: &'static str,
     },
+    Capture {
+        capture: u32,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -86,8 +89,14 @@ struct EditorRequest<'a> {
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum EditorReply {
-    Ok { snapshot: Snapshot },
-    Error { message: String },
+    Ok {
+        snapshot: Snapshot,
+        /// Base64 PNG, sent only for capture requests.
+        image: Option<String>,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// Pending editor replies keyed by (window label, request ID).
@@ -254,6 +263,16 @@ impl FluffyMindServer {
         label: &str,
         update: Option<EditorUpdate<'_>>,
     ) -> Result<Json<Snapshot>, CallToolResult> {
+        self.request(label, update)
+            .await
+            .map(|(snapshot, _)| Json(snapshot))
+    }
+
+    async fn request(
+        &self,
+        label: &str,
+        update: Option<EditorUpdate<'_>>,
+    ) -> Result<(Snapshot, Option<String>), CallToolResult> {
         if self.app.get_webview_window(label).is_none() {
             return Err(failure("Unknown window ID."));
         }
@@ -278,7 +297,7 @@ impl FluffyMindServer {
         );
         let result = match sent {
             Ok(()) => match tokio::time::timeout(Duration::from_secs(5), recv).await {
-                Ok(Ok(EditorReply::Ok { snapshot })) => Ok(Json(snapshot)),
+                Ok(Ok(EditorReply::Ok { snapshot, image })) => Ok((snapshot, image)),
                 Ok(Ok(EditorReply::Error { message })) => Err(failure(message)),
                 _ => Err(failure(
                     "Editor did not respond. Read the window again before retrying.",
@@ -364,6 +383,26 @@ impl FluffyMindServer {
             Some(EditorUpdate::Viewport { mode: "once" }),
         )
         .await
+    }
+
+    #[tool(
+        description = "Capture the visible canvas of this window as a PNG image, long side at most 1600 px. Use it to check layout before and after changes. Keeps the document revision."
+    )]
+    async fn capture_view(
+        &self,
+        Parameters(args): Parameters<WindowId>,
+    ) -> Result<CallToolResult, CallToolResult> {
+        let (_, image) = self
+            .request(
+                &args.window_id,
+                Some(EditorUpdate::Capture { capture: 1600 }),
+            )
+            .await?;
+        let image = image.ok_or_else(|| failure("Editor returned no image."))?;
+        Ok(CallToolResult::success(vec![ContentBlock::image(
+            image,
+            "image/png",
+        )]))
     }
 
     #[tool(

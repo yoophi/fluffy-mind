@@ -3,7 +3,7 @@ pub mod mcp;
 
 use crate::{
     application::{CanvasLayout, Document, DocumentData, MarkdownSource},
-    infrastructure::{extension, read_document, write_document, write_text},
+    infrastructure::{extension, read_document, write_bytes, write_document, write_text},
 };
 use serde::Serialize;
 use std::path::Path;
@@ -180,6 +180,37 @@ pub async fn export_markdown(
             return Err("Choose a Markdown filename.".into());
         }
         write_text(&path, &text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn export_png(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("Expected PNG bytes.".into());
+    };
+    let png = png.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(selected) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Export View as PNG")
+            .add_filter("PNG image", &["png"])
+            .set_file_name("Mind map.png")
+            .blocking_save_file()
+        else {
+            return Ok(());
+        };
+        let path = selected.into_path().map_err(|e| e.to_string())?;
+        if extension(&path) != "png" {
+            return Err("Choose a .png filename.".into());
+        }
+        write_bytes(&path, &png)
     })
     .await
     .map_err(|e| e.to_string())?
