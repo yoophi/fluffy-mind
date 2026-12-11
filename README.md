@@ -39,6 +39,7 @@ Cargo 명령은 `target/` 증가를 막기 위해 [cargo-gc](https://github.com/
 - 기존 `.mindmap.json`을 `⌘O`로 열 수 있습니다. 첫 저장 때 새 YAML 경로를 선택하면 기존 JSON도 보존됩니다.
 - UTF-8 Markdown(`.md`, `.markdown`)을 열면 제목과 중첩 목록으로 편집 가능한 맵을 만들고 원문을 함께 보관합니다. 단일 최상위 제목은 루트가 되고, 최상위 항목이 여러 개이면 파일명이 루트가 됩니다.
 - **File → Export Original Markdown…**은 가져온 원문을 개행·공백까지 복원합니다. **File → Export Map as Markdown…**은 현재 편집한 트리로 제목과 목록을 생성합니다. 원본의 표나 코드 펜스까지 재현하려면 원본 내보내기를 사용하세요.
+- **File → Export View as PNG…**은 지금 보이는 캔버스 화면을 PNG 파일로 저장합니다. MCP의 `capture_view`는 같은 화면을 긴 변 1600px 이하 이미지로 에이전트에 돌려줍니다.
 - 배치 정보가 없거나 현재 글꼴에서 제목 크기가 달라지면 해당 방향의 가지를 자동으로 다시 배치합니다.
 
 ## MCP로 마인드맵 만들기와 편집

@@ -5,17 +5,18 @@ import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
-  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
+  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, exportPng, captureView, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
 type ViewportCommand = { mode: "fit_view" | "free" | "once" };
+type CaptureCommand = { capture: number };
 type EditorRequest = {
   id: number;
   expires: number;
-  update: EditorSnapshot | ViewportCommand | null;
+  update: EditorSnapshot | ViewportCommand | CaptureCommand | null;
 };
-type EditorReply = { status: "ok"; snapshot: EditorSnapshot } | { status: "error"; message: string };
+type EditorReply = { status: "ok"; snapshot: EditorSnapshot; image?: string } | { status: "error"; message: string };
 
 /** Outline moves use document order across both sides of the root. */
 export type EditSurface = "canvas" | "outline";
@@ -115,14 +116,33 @@ export function useEditor(initialMap: MindMap | null = null) {
     });
   }
 
+  function exportImage() {
+    void runFileAction(async () => {
+      const canvas = await captureView();
+      const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+      if (!png) throw new Error("Could not encode the image.");
+      await exportPng(new Uint8Array(await png.arrayBuffer()));
+    });
+  }
+
   const [viewportCommand, setViewportCommand] = useState<ViewportCommand>();
   const revision = useMemo(() => crypto.randomUUID(), [map]);
   const handleMcp = useRef<((request: EditorRequest) => void) | null>(null);
   handleMcp.current = ({ id, expires, update }) => {
+    const finish = (reply: EditorReply) => void invoke("finish_editor_request", { id, reply }).catch(cause => setError(String(cause)));
+    const fail = (cause: unknown) => finish({ status: "error", message: String(cause) });
     let reply: EditorReply;
     try {
       if (Date.now() >= expires) throw new Error("Request expired.");
       if (busy.current || editing || noteDraft.current || document.activeElement?.hasAttribute("data-inspector-title")) throw new Error("Editor is busy. Finish the current edit and retry.");
+      if (update && "capture" in update) {
+        const current = liveMap.current;
+        void captureView(update.capture).then(canvas => {
+          const url = canvas.toDataURL("image/png");
+          finish({ status: "ok", snapshot: current, image: url.slice(url.indexOf(",") + 1) });
+        }, fail);
+        return;
+      }
       if (update && "mode" in update) {
         flushSync(() => setViewportCommand(update));
       } else if (update) {
@@ -135,15 +155,15 @@ export function useEditor(initialMap: MindMap | null = null) {
       }
       reply = { status: "ok", snapshot: liveMap.current };
     } catch (cause) {
-      reply = { status: "error", message: String(cause) };
+      return fail(cause);
     }
-    void invoke("finish_editor_request", { id, reply }).catch(cause => setError(String(cause)));
+    finish(reply);
   };
   const liveMap = useRef({ document: map, revision });
   liveMap.current = { document: map, revision };
 
-  const commands = useRef({ open, save, close, exportFile });
-  commands.current = { open, save, close, exportFile };
+  const commands = useRef({ open, save, close, exportFile, exportImage });
+  commands.current = { open, save, close, exportFile, exportImage };
 
   function close() {
     void runFileAction(async () => {
@@ -164,6 +184,7 @@ export function useEditor(initialMap: MindMap | null = null) {
         if (payload === "open-document") commands.current.open();
         if (payload === "save-document") commands.current.save();
         if (payload === "export-map" || payload === "export-original") commands.current.exportFile(payload === "export-original");
+        if (payload === "export-image") commands.current.exportImage();
       }),
     ];
     for (const listener of listeners) void listener.catch((cause) => setError(String(cause)));

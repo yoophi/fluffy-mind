@@ -24,6 +24,13 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
+            let image = MenuItem::with_id(
+                app,
+                "export-image",
+                "Export View as PNG…",
+                true,
+                None::<&str>,
+            )?;
             let original = MenuItem::with_id(
                 app,
                 "export-original",
@@ -33,7 +40,7 @@ fn main() {
             )?;
             app.manage(original.clone());
             let actions: &[&dyn tauri::menu::IsMenuItem<_>] =
-                &[&new, &open, &save, &export, &original];
+                &[&new, &open, &save, &export, &original, &image];
             for item in menu.items()? {
                 if let Some(file) = item.as_submenu() {
                     if file.text()? == "File" {
@@ -60,7 +67,11 @@ fn main() {
             {
                 if matches!(
                     event.id().as_ref(),
-                    "open-document" | "save-document" | "export-map" | "export-original"
+                    "open-document"
+                        | "save-document"
+                        | "export-map"
+                        | "export-original"
+                        | "export-image"
                 ) {
                     let _ = app.emit_to(
                         EventTarget::window(window.label()),
@@ -93,6 +104,7 @@ fn main() {
             inbound::open_mind_map,
             inbound::save_mind_map,
             inbound::export_markdown,
+            inbound::export_png,
             inbound::set_original_export_available,
             inbound::agent::agent_connection,
             mcp::mcp_url,
