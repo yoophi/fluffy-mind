@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
-  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, exportPng, captureView, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
+  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
@@ -116,12 +116,16 @@ export function useEditor(initialMap: MindMap | null = null) {
     });
   }
 
+  function mapCanvas() {
+    const canvas = document.querySelector<HTMLElement>(".mindmap-canvas");
+    if (!canvas) throw new Error("No canvas to capture.");
+    return canvas;
+  }
+
   function exportImage() {
     void runFileAction(async () => {
-      const canvas = await captureView();
-      const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
-      if (!png) throw new Error("Could not encode the image.");
-      await exportPng(new Uint8Array(await png.arrayBuffer()));
+      const map = snapshot.current.map;
+      await savePng(await canvasPng(mapCanvas()), map.nodes.find(node => node.id === map.rootId)?.title || "fluffy-mind");
     });
   }
 
@@ -137,10 +141,7 @@ export function useEditor(initialMap: MindMap | null = null) {
       if (busy.current || editing || noteDraft.current || document.activeElement?.hasAttribute("data-inspector-title")) throw new Error("Editor is busy. Finish the current edit and retry.");
       if (update && "capture" in update) {
         const current = liveMap.current;
-        void captureView(update.capture).then(canvas => {
-          const url = canvas.toDataURL("image/png");
-          finish({ status: "ok", snapshot: current, image: url.slice(url.indexOf(",") + 1) });
-        }, fail);
+        void canvasPng(mapCanvas(), update.capture).then(image => finish({ status: "ok", snapshot: current, image }), fail);
         return;
       }
       if (update && "mode" in update) {

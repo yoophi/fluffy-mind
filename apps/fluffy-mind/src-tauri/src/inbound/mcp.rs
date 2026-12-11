@@ -263,15 +263,22 @@ impl FluffyMindServer {
         label: &str,
         update: Option<EditorUpdate<'_>>,
     ) -> Result<Json<Snapshot>, CallToolResult> {
-        self.request(label, update)
-            .await
-            .map(|(snapshot, _)| Json(snapshot))
+        self.request(
+            label,
+            update,
+            Duration::from_secs(5),
+            "Editor did not respond. Read the window again before retrying.",
+        )
+        .await
+        .map(|(snapshot, _)| Json(snapshot))
     }
 
     async fn request(
         &self,
         label: &str,
         update: Option<EditorUpdate<'_>>,
+        wait: Duration,
+        late: &str,
     ) -> Result<(Snapshot, Option<String>), CallToolResult> {
         if self.app.get_webview_window(label).is_none() {
             return Err(failure("Unknown window ID."));
@@ -285,7 +292,7 @@ impl FluffyMindServer {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_millis() as u64
-            + 5000;
+            + wait.as_millis() as u64;
         let sent = self.app.emit_to(
             EventTarget::window(label),
             "mcp-editor",
@@ -296,12 +303,10 @@ impl FluffyMindServer {
             },
         );
         let result = match sent {
-            Ok(()) => match tokio::time::timeout(Duration::from_secs(5), recv).await {
+            Ok(()) => match tokio::time::timeout(wait, recv).await {
                 Ok(Ok(EditorReply::Ok { snapshot, image })) => Ok((snapshot, image)),
                 Ok(Ok(EditorReply::Error { message })) => Err(failure(message)),
-                _ => Err(failure(
-                    "Editor did not respond. Read the window again before retrying.",
-                )),
+                _ => Err(failure(late)),
             },
             Err(error) => Err(failure(error)),
         };
@@ -386,7 +391,7 @@ impl FluffyMindServer {
     }
 
     #[tool(
-        description = "Capture the visible canvas of this window as a PNG image, long side at most 1600 px. Use it to check layout before and after changes. Keeps the document revision."
+        description = "Take a PNG picture of what the document's canvas shows now (at most 1600 px on the long side), to check a layout by eye. Call fit_view first to get every node in the picture."
     )]
     async fn capture_view(
         &self,
@@ -396,6 +401,8 @@ impl FluffyMindServer {
             .request(
                 &args.window_id,
                 Some(EditorUpdate::Capture { capture: 1600 }),
+                Duration::from_secs(20),
+                "Window did not answer the capture request.",
             )
             .await?;
         let image = image.ok_or_else(|| failure("Editor returned no image."))?;

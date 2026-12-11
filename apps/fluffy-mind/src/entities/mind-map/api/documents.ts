@@ -22,8 +22,9 @@ export function saveDocument(document: MindMap, previousPath: string | null, lay
   return invoke<string | null>("save_mind_map", { document, previousPath, layout, sourceMarkdown });
 }
 
-export function exportPng(png: Uint8Array) {
-  return invoke<void>("export_png", png);
+/** Asks the user where to save a base64 PNG. Resolves to false when they cancel. */
+export function savePng(data: string, name: string) {
+  return invoke<boolean>("save_png", { data, name });
 }
 
 export function exportMarkdown(filename: string, text: string) {
