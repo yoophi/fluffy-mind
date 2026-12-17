@@ -20,7 +20,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
   const editor = useEditor(initialMap);
   const agent = useDocumentAgent(editor.path, editor.openGeneration);
   const [settings, setSettings] = useState(false);
-  const root = editor.layout.nodes[0];
+  const [renamingDocument, setRenamingDocument] = useState(false);
   const fileName = editor.path?.split(/[/\\]/).pop();
 
   const [notePanel, setNotePanel] = useState<{ id: string; generation: number; mode: NoteMode } | null>(null);
@@ -94,7 +94,31 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
     <main className="editor">
       <DocumentBar className="editor-document-bar">
         <div className="editor-document-title">
-          <h1 title={root.title}>{root.title}</h1>
+          {renamingDocument ? (
+            <input
+              autoFocus data-document-title aria-label="Document title" defaultValue={editor.title}
+              placeholder="Use root topic title" onFocus={event => event.currentTarget.select()}
+              onBlur={event => {
+                editor.renameDocument(event.currentTarget.value);
+                setRenamingDocument(false);
+              }}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                if (event.key === "Escape") event.currentTarget.value = editor.title;
+                else if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.blur();
+              }}
+            />
+          ) : (
+            <h1>
+              <button type="button" disabled={editor.pending} title={editor.title}
+                aria-label={`Rename document: ${editor.title}`} onClick={() => setRenamingDocument(true)}>
+                <span>{editor.title}</span><Pencil size={13} aria-hidden="true" />
+              </button>
+            </h1>
+          )}
           <p role="status" title={fileName}>{editor.pending ? "Waiting for file selection…" : editor.dirty ? "Unsaved changes" : fileName ?? "Local document"}</p>
         </div>
         <Toolbar className="editor-node-actions" aria-label="Topic actions">

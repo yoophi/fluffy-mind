@@ -21,6 +21,7 @@
 format: fluffy-mind
 schemaVersion: 2
 map:
+  title: 12월 출시 계획
   rootId: root
   nodes:
     - id: root
@@ -48,6 +49,8 @@ sourceMarkdown:
 ```
 
 예시는 Markdown의 두 목록 항목을 가져온 뒤 사용자가 편집기에서 한 개의 두 줄 제목으로 정리한 상태다. `schemaVersion`은 파일 형식의 버전이며 앱의 CalVer와 독립적으로 관리한다.
+
+`map.title`은 선택 사항인 한 줄 문서 제목(1~160자)이다. 이 필드가 없으면 `map.rootId`로 지정한 토픽의 제목을 창과 메뉴에 표시한다. 문서 제목을 변경해도 토픽과 파일명은 유지한다.
 
 ### Markdown을 보존하는 규칙
 

@@ -8,8 +8,35 @@ use crate::{
 use serde::Serialize;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
+
+// AppKit maintains the Window menu from native window titles. Other desktops
+// share Tauri's application menu, with one entry per live window label.
+pub fn sync_window_menu(app: &AppHandle, label: &str, title: Option<&str>) -> tauri::Result<()> {
+    use tauri::menu::{MenuItem, WINDOW_SUBMENU_ID};
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let Some(item) = app.menu().and_then(|menu| menu.get(WINDOW_SUBMENU_ID)) else {
+        return Ok(());
+    };
+    let menu = item.as_submenu_unchecked();
+    let id = format!("focus-window-{label}");
+    let text = title.map(|title| title.replace('&', "&&"));
+    match (menu.get(&id), text) {
+        (Some(entry), Some(text)) => entry.as_menuitem_unchecked().set_text(text),
+        (Some(entry), None) => menu.remove(entry.as_menuitem_unchecked()),
+        (None, Some(text)) => menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?),
+        (None, None) => Ok(()),
+    }
+}
+
+#[tauri::command]
+pub fn sync_document_title(window: WebviewWindow, title: String) -> tauri::Result<()> {
+    window.set_title(&title)?;
+    sync_window_menu(window.app_handle(), window.label(), Some(&title))
+}
 
 pub async fn new_document_window(app: AppHandle) -> Result<(), String> {
     static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);

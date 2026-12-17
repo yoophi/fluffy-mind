@@ -11,6 +11,8 @@ const MAX_TITLE_LENGTH: usize = 160;
 pub struct MindMap {
     #[serde(skip, default = "map_version")]
     pub version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub root_id: String,
     pub nodes: Vec<Node>,
 }
@@ -63,10 +65,25 @@ fn map_version() -> u8 {
     VERSION
 }
 
+pub fn validate_document_title(title: &str) -> Result<(), &'static str> {
+    if title.trim().is_empty()
+        || title.chars().count() > MAX_TITLE_LENGTH
+        || title
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        return Err("Document title must be a single line of 1–160 characters.");
+    }
+    Ok(())
+}
+
 impl MindMap {
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.version != VERSION {
             return Err("Unsupported document version.");
+        }
+        if let Some(title) = &self.title {
+            validate_document_title(title)?;
         }
         if self.nodes.is_empty() || self.nodes.len() > MAX_NODES {
             return Err("A document must contain between 1 and 1,000 nodes.");
@@ -229,6 +246,7 @@ mod tests {
     fn map() -> MindMap {
         MindMap {
             version: VERSION,
+            title: None,
             root_id: "root".into(),
             nodes: vec![
                 node("root", None, None),
@@ -236,6 +254,18 @@ mod tests {
                 node("b", Some("root"), Some(BranchSide::Left)),
                 node("c", Some("root"), None),
             ],
+        }
+    }
+
+    #[test]
+    fn document_title_is_optional_and_single_line() {
+        let mut map = map();
+        map.validate().unwrap();
+        map.title = Some("📝".repeat(160));
+        map.validate().unwrap();
+        for title in ["", "   ", "a\nb", "a\0b", "a\u{2028}b", &"가".repeat(161)] {
+            map.title = Some(title.into());
+            assert!(map.validate().is_err());
         }
     }
 

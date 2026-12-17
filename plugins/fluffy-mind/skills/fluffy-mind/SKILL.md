@@ -22,6 +22,8 @@ Example arguments for opening a node graph:
 
 Use the returned `windowId`, or use `list_mind_maps` and inspect candidate windows with `get_mind_map`. Read the target window to get its live `document` and `revision`. Pass this revision to each edit and use the revision in the result for the next edit. If the revision is stale, read again and reconcile the requested change with the user's edits. If the editor is busy, let the user finish the active edit.
 
+The `titles` object in `list_mind_maps` maps window IDs to display titles. To name a document, include a top-level `title` in `create_mind_map` or call `set_document_title` with `windowId`, `revision`, and `title` (one line, 1–160 characters). Pass `title: null` to follow the primary root topic again. This tool preserves topics, filename, and viewport. Keep `document.title` when replacing a map with `update_mind_map`.
+
 Call `edit_node` with `windowId`, `revision`, `nodeId`, and one `operation`. Use a fresh node ID for an addition. The following examples show the operation object.
 
 | Action | Operation |
@@ -38,7 +40,7 @@ Omit `beforeId` to append. Set `side` only when moving directly under the root. 
 
 If the connection fails, check that fluffy-mind is running and the client is using its endpoint. The installed app uses port 7441 and the development app uses port 7442 by default.
 
-New maps and successful MCP edits fit the active canvas in the target window. Call `fit_view({windowId})` to fit once, or `set_zoom_mode({windowId, mode})` with `fit_view` to follow layout and window changes or `free` to keep the current center and scale. These commands preserve the document revision. Reading a map leaves its viewport in place.
+New maps and successful topic edits fit the active canvas in the target window. Call `fit_view({windowId})` to fit once, or `set_zoom_mode({windowId, mode})` with `fit_view` to follow layout and window changes or `free` to keep the current center and scale. These commands preserve the document revision. Reading a map leaves its viewport in place.
 
 ## Check layout visually
 

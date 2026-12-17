@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 pub struct DocumentData {
     /// Document format version. Use 1.
     version: u8,
+    /// Optional single-line document title (1–160 characters). Defaults to the primary root's title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
     /// ID of the root node.
     root_id: String,
     /// Between 1 and 1,000 nodes in sibling display order. Maximum depth is 64.
@@ -54,6 +57,7 @@ impl From<DocumentData> for MindMap {
     fn from(data: DocumentData) -> Self {
         Self {
             version: data.version,
+            title: data.title,
             root_id: data.root_id,
             nodes: data
                 .nodes
@@ -82,6 +86,7 @@ impl From<&MindMap> for DocumentData {
     fn from(document: &MindMap) -> Self {
         Self {
             version: document.version,
+            title: document.title.clone(),
             root_id: document.root_id.clone(),
             nodes: document
                 .nodes

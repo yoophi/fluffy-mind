@@ -18,6 +18,7 @@ Cargo 명령은 `target/` 증가를 막기 위해 [cargo-gc](https://github.com/
 
 전체 단축키는 [docs/keyboard-shortcuts.md](docs/keyboard-shortcuts.md)에 정리돼 있습니다.
 
+- 왼쪽 위 문서 제목을 클릭해 편집합니다. `Enter`를 누르거나 다른 곳을 클릭하면 적용되고 `Esc`로 취소합니다. 제목을 지우면 기본 루트 토픽 제목을 다시 사용합니다. 창 제목과 `Window` 메뉴의 창 목록도 함께 바뀝니다. `⌘S`로 저장해도 파일명과 토픽은 그대로 유지됩니다.
 - 캔버스나 아웃라인에서 노드를 선택하면 오른쪽 인스펙터가 열립니다. 제목, 상태, 색상, 부모, 가지 방향과 노트를 여기서 수정합니다. 캔버스 배경을 클릭하면 선택이 해제됩니다. 작업 상태가 있는 노드에만 상태 아이콘을 표시합니다. 원형 차트는 하위 작업 완료율을 표시합니다. `Child`와 `Sibling`으로 추가하고, 더블클릭이나 `F2`로 이름을 편집합니다. `Shift+Enter`로 제목에 줄바꿈을 넣고 `Enter`로 확정합니다.
 - 노드 사이에 드롭하면 형제 순서를 바꿉니다. 루트 가지를 반대쪽 빈 영역에 놓으면 좌우를 바꿉니다. 다른 노드 위에 놓으면 그 노드의 하위로 이동합니다.
 - 아웃라인에서 행을 위·아래 경계로 드래그하면 그 항목의 앞·뒤로 이동하고, 가운데로 드래그하면 해당 항목의 마지막 자식이 됩니다. 하위 가지와 노트도 함께 이동합니다.
@@ -74,6 +75,7 @@ Claude Code에서는 `claude mcp add --transport http fluffy-mind http://127.0.0
 ```json
 {
   "version": 1,
+  "title": "12월 출시 계획",
   "rootId": "launch",
   "nodes": [
     { "id": "launch", "title": "제품 출시", "parentId": null },
@@ -85,6 +87,8 @@ Claude Code에서는 `claude mcp add --transport http fluffy-mind http://127.0.0
 ```
 
 열려 있는 창은 `list_mind_maps`로 찾고 `get_mind_map`으로 현재 문서와 `revision`을 읽습니다. `edit_node`로 노드 추가·이름 변경, 제목 색상 지정, Markdown 메모 등록·수정·삭제, 부모·형제 순서·루트 가지 방향 변경을 할 수 있습니다. 여러 노드를 한 번에 갱신할 때는 `update_mind_map`에 수정한 전체 문서를 전달합니다. 두 편집 도구 모두 읽은 시점의 리비전을 요구합니다. 인자 예시는 [fluffy-mind 스킬](plugins/fluffy-mind/skills/fluffy-mind/SKILL.md)에 있습니다.
+
+`list_mind_maps` 결과의 `titles`에서 창 ID별 표시 제목을 확인할 수 있습니다. `create_mind_map`의 최상위 `title`로 문서 제목을 지정하거나, 열린 창에서 `set_document_title`에 `windowId`, 최신 `revision`, `title`을 전달해 바꿀 수 있습니다. 제목은 한 줄로 최대 160자까지 입력할 수 있습니다. `title: null`로 기본 루트 토픽 제목을 다시 사용합니다.
 
 ## 에이전트와 대화
 

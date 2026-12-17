@@ -84,6 +84,25 @@ mod tests {
         r#"{"version":1,"rootId":"a","nodes":[{"id":"a","title":"안녕\nhello","parentId":null}]}"#;
 
     #[test]
+    fn document_title_round_trips_through_editor_and_yaml_independently_of_topics() {
+        let dir = tempfile::tempdir().unwrap();
+        let yaml = dir.path().join("map.yaml");
+        let mut data: serde_json::Value = serde_json::from_str(JSON).unwrap();
+        data["title"] = "출시 계획 📝".into();
+        let input: DocumentData = serde_json::from_value(data).unwrap();
+        write_document(&yaml, &Document::new(input.into())).unwrap();
+        let mut reopened = read_document(&yaml).unwrap();
+        let output = serde_json::to_value(DocumentData::from(&reopened.map)).unwrap();
+        assert_eq!(output["title"], "출시 계획 📝");
+        assert_eq!(output["nodes"][0]["title"], "안녕\nhello");
+        reopened.map.title = None;
+        write_document(&yaml, &reopened).unwrap();
+        let untitled = read_document(&yaml).unwrap();
+        let output = serde_json::to_value(DocumentData::from(&untitled.map)).unwrap();
+        assert!(output.get("title").is_none());
+    }
+
+    #[test]
     fn legacy_migration_preserves_tree_and_original_file() {
         let dir = tempfile::tempdir().unwrap();
         let old = dir.path().join("map.json");

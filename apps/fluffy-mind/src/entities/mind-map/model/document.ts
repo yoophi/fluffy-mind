@@ -21,6 +21,7 @@ export type MapNode = {
 
 export type MindMap = {
   version: 1;
+  title?: string;
   rootId: string;
   nodes: MapNode[];
 };
@@ -28,6 +29,22 @@ export type MindMap = {
 export const maxNodes = 1_000;
 export const maxDepth = 64;
 export const maxTitleLength = 160;
+
+const lineBreaksAndControls = /[\p{Cc}\u2028\u2029]+/gu;
+
+export function documentTitle(map: MindMap): string {
+  const title = map.title ?? map.nodes.find(node => node.id === map.rootId)?.title;
+  return title?.replace(lineBreaksAndControls, " ").trim() || "Untitled map";
+}
+
+export function withDocumentTitle(map: MindMap, title: string | null): MindMap {
+  const value = title?.trim() || undefined;
+  if (value === map.title) return map;
+  if (value && (Array.from(value).length > maxTitleLength || value.match(lineBreaksAndControls))) {
+    throw new Error("Document title must be a single line of 1–160 characters.");
+  }
+  return { ...map, title: value };
+}
 
 export function newMap(): MindMap {
   const id = crypto.randomUUID();

@@ -6,13 +6,19 @@
   font-family: var(--app-font);
 }
 
-.editor-document-title { min-width: 0; }
-.editor-document-title h1, .editor-document-title p {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.editor-document-title { flex: 1; min-width: 0; }
+.editor-document-title h1, .editor-document-title input {
+  margin: 0; font-size: 17px; font-weight: 650; line-height: 26px;
 }
-.editor-document-title h1 { font-size: 17px; font-weight: 650; }
+.editor-document-title button {
+  display: flex; align-items: center; gap: 8px; max-width: 100%; cursor: pointer; border-radius: 4px;
+}
+.editor-document-title button svg { flex: none; color: var(--muted-foreground); }
+.editor-document-title button:hover, .editor-document-title button:hover svg { color: var(--primary); }
+.editor-document-title input { width: min(100%, 36rem); border-radius: 4px; background: var(--background); }
+.editor-document-title button span, .editor-document-title p {
+  margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .editor-document-title p { color: var(--muted-foreground); font-size: 12px; }
 .editor-action-divider { width: 1px; height: 24px; margin: 0 2px; background: var(--border); }
 .editor-delete:hover { color: var(--destructive); }

@@ -53,7 +53,12 @@ fn main() {
             Ok(menu)
         })
         .on_menu_event(|app, event| {
-            if event.id() == "new-document" {
+            if let Some(label) = event.id().as_ref().strip_prefix("focus-window-") {
+                if let Some(window) = app.get_webview_window(label) {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            } else if event.id() == "new-document" {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = inbound::new_document_window(app).await {
@@ -92,6 +97,7 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed) {
+                let _ = inbound::sync_window_menu(window.app_handle(), window.label(), None);
                 window.state::<mcp::McpState>().take(window.label());
                 window
                     .state::<inbound::agent::Desktop>()
@@ -99,6 +105,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            inbound::sync_document_title,
             inbound::confirm_unsaved_changes,
             inbound::confirm_delete,
             inbound::open_mind_map,

@@ -124,6 +124,7 @@ pub(super) fn import(path: &Path, text: String) -> Result<Document, String> {
     }
     let mut doc = Document::new(MindMap {
         version: 1,
+        title: None,
         root_id: nodes[0].id.clone(),
         nodes,
     });

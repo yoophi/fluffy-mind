@@ -4,17 +4,19 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  documentTitle, withDocumentTitle,
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
   newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
+type TitleCommand = { revision: string; title: string | null };
 type ViewportCommand = { mode: "fit_view" | "free" | "once" };
 type CaptureCommand = { capture: number };
 type EditorRequest = {
   id: number;
   expires: number;
-  update: EditorSnapshot | ViewportCommand | CaptureCommand | null;
+  update: EditorSnapshot | TitleCommand | ViewportCommand | CaptureCommand | null;
 };
 type EditorReply = { status: "ok"; snapshot: EditorSnapshot; image?: string } | { status: "error"; message: string };
 
@@ -39,7 +41,14 @@ export function useEditor(initialMap: MindMap | null = null) {
   const [openGeneration, setOpenGeneration] = useState(0);
   const canvasSnapshot = useRef<SavedLayout | null>(null);
   const busy = useRef(false);
-  const layout = useMemo(() => layoutMap(map), [map]);
+  const layout = useMemo(() => layoutMap(map), [map.nodes, map.rootId]);
+  const title = documentTitle(map);
+  useEffect(() => {
+    document.title = title;
+    if (isTauri()) {
+      void invoke("sync_document_title", { title }).catch(cause => setError(String(cause)));
+    }
+  }, [title]);
   const selected = layout.byId.get(selectedId ?? "") ?? layout.nodes[0];
   const dirty = map !== savedMap;
   const snapshot = useRef({ map, path, dirty });
@@ -138,7 +147,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     let reply: EditorReply;
     try {
       if (Date.now() >= expires) throw new Error("Request expired.");
-      if (busy.current || editing || noteDraft.current || document.activeElement?.hasAttribute("data-inspector-title")) throw new Error("Editor is busy. Finish the current edit and retry.");
+      if (busy.current || editing || noteDraft.current || document.activeElement?.matches("[data-inspector-title], [data-document-title]")) throw new Error("Editor is busy. Finish the current edit and retry.");
       if (update && "capture" in update) {
         const current = liveMap.current;
         void canvasPng(mapCanvas(), update.capture).then(image => finish({ status: "ok", snapshot: current, image }), fail);
@@ -149,6 +158,10 @@ export function useEditor(initialMap: MindMap | null = null) {
       } else if (update) {
         if (revision !== update.revision) throw new Error("Document changed. Read the window again.");
         flushSync(() => {
+          if ("title" in update) {
+            setMap(withDocumentTitle(map, update.title));
+            return;
+          }
           setMap(update.document);
           setViewportCommand({ mode: "fit_view" });
           setSelected(current => update.document.nodes.some(n => n.id === current) ? current : null);
@@ -290,6 +303,12 @@ export function useEditor(initialMap: MindMap | null = null) {
   }
 
   return {
+    title,
+    renameDocument: (draft: string) => {
+      if (busy.current || draft.trim() === title) return;
+      try { setMap(withDocumentTitle(snapshot.current.map, draft)); }
+      catch (cause) { setError(String(cause)); }
+    },
     attachRoot: (id: string, targetId: string) => {
       if (busy.current) return;
       try { setMap(attachRoot(snapshot.current.map, id, targetId)); }

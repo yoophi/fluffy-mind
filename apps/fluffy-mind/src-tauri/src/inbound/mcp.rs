@@ -23,7 +23,7 @@ use tokio::sync::oneshot;
 
 use crate::{
     application::DocumentData,
-    domain::{MindMap, TaskStatus},
+    domain::{validate_document_title, MindMap, TaskStatus},
 };
 
 const DEFAULT_ADDR: &str = if cfg!(dev) {
@@ -67,6 +67,10 @@ pub struct InitialMap {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum EditorUpdate<'a> {
+    Title {
+        revision: &'a str,
+        title: Option<&'a str>,
+    },
     Document {
         revision: &'a str,
         document: DocumentData,
@@ -165,6 +169,16 @@ struct UpdateMap {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SetDocumentTitle {
+    window_id: String,
+    revision: String,
+    /// Single line of 1–160 characters. Explicit null restores the primary root title.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    title: EditValue<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct EditNode {
     window_id: String,
@@ -207,13 +221,13 @@ struct StatusChange {
     node_id: String,
     /// Explicit null removes the task status.
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    status: StatusValue,
+    status: EditValue<TaskStatus>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
-enum StatusValue {
-    Set(TaskStatus),
+enum EditValue<T> {
+    Set(T),
     Clear(()),
 }
 
@@ -342,6 +356,8 @@ pub struct Snapshot {
 #[serde(rename_all = "camelCase")]
 struct WindowList {
     window_ids: Vec<String>,
+    /// Display title keyed by window ID.
+    titles: HashMap<String, String>,
 }
 
 struct FluffyMindServer {
@@ -363,11 +379,19 @@ impl rmcp::ServerHandler for FluffyMindServer {}
 
 #[tool_router]
 impl FluffyMindServer {
-    #[tool(description = "List the IDs of open editor windows.")]
+    #[tool(description = "List open editor window IDs and their document titles.")]
     async fn list_mind_maps(&self) -> Json<WindowList> {
-        let mut ids: Vec<_> = self.app.webview_windows().into_keys().collect();
+        let windows = self.app.webview_windows();
+        let mut ids: Vec<_> = windows.keys().cloned().collect();
         ids.sort();
-        Json(WindowList { window_ids: ids })
+        let titles = windows
+            .into_iter()
+            .filter_map(|(id, window)| window.title().ok().map(|title| (id, title)))
+            .collect();
+        Json(WindowList {
+            window_ids: ids,
+            titles,
+        })
     }
 
     #[tool(description = "Read an open window's current document and revision.")]
@@ -440,6 +464,31 @@ impl FluffyMindServer {
     ) -> Result<Json<Snapshot>, CallToolResult> {
         self.update(&args.window_id, &args.revision, args.document.into())
             .await
+    }
+
+    #[tool(
+        description = "Set the document title at the last read revision without changing topics, filename or viewport. Pass null to follow the primary root title. Returns the document and revision."
+    )]
+    async fn set_document_title(
+        &self,
+        Parameters(args): Parameters<SetDocumentTitle>,
+    ) -> Result<Json<Snapshot>, CallToolResult> {
+        let title = match &args.title {
+            EditValue::Set(value) => {
+                let title = value.trim();
+                validate_document_title(title).map_err(failure)?;
+                Some(title)
+            }
+            EditValue::Clear(()) => None,
+        };
+        self.editor(
+            &args.window_id,
+            Some(EditorUpdate::Title {
+                revision: &args.revision,
+                title,
+            }),
+        )
+        .await
     }
 
     #[tool(
@@ -522,8 +571,8 @@ impl FluffyMindServer {
                 .get(&change.node_id)
                 .ok_or_else(|| failure("Unknown node ID."))?;
             map.nodes[*index].status = match change.status {
-                StatusValue::Set(status) => Some(status),
-                StatusValue::Clear(()) => None,
+                EditValue::Set(status) => Some(status),
+                EditValue::Clear(()) => None,
             };
         }
         self.update(&args.window_id, &args.revision, map).await
@@ -673,4 +722,32 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn title_edits_require_an_explicit_value_even_when_restoring_the_default() {
+        let schema = schemars::schema_for!(SetDocumentTitle);
+        assert!(schema.as_value()["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("title")));
+        let mut args = json!({"windowId": "main", "revision": "r1"});
+        assert!(serde_json::from_value::<SetDocumentTitle>(args.clone()).is_err());
+        args["title"] = json!(null);
+        let clear: SetDocumentTitle = serde_json::from_value(args).unwrap();
+        assert!(matches!(clear.title, EditValue::Clear(())));
+        let update = EditorUpdate::Title {
+            revision: &clear.revision,
+            title: None,
+        };
+        assert_eq!(
+            serde_json::to_value(update).unwrap(),
+            json!({"revision": "r1", "title": null})
+        );
+    }
 }
