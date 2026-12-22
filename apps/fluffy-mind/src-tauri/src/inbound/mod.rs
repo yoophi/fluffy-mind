@@ -6,7 +6,7 @@ use crate::{
     infrastructure::{extension, read_document, write_bytes, write_document, write_text},
 };
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -38,14 +38,71 @@ pub fn sync_document_title(window: WebviewWindow, title: String) -> tauri::Resul
     sync_window_menu(window.app_handle(), window.label(), Some(&title))
 }
 
-pub async fn new_document_window(app: AppHandle) -> Result<(), String> {
+/// Opens another document window; `file` is the document it loads instead of a blank map.
+pub async fn new_document_window(app: AppHandle, file: Option<PathBuf>) -> Result<(), String> {
     static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
     let mut config = app.config().app.windows[0].clone();
     config.label = format!("document-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
+    let launch = app.state::<LaunchFiles>();
+    if let Some(path) = file {
+        launch.0.lock().unwrap().0.insert(config.label.clone(), path);
+    }
     WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.build())
         .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| {
+            launch.0.lock().unwrap().0.remove(&config.label);
+            error.to_string()
+        })
+}
+
+/// Files Finder or `open -a` handed to the app, keyed by the window that loads them,
+/// and whether the first window has already asked for its file.
+#[derive(Default)]
+pub struct LaunchFiles(pub std::sync::Mutex<(std::collections::HashMap<String, PathBuf>, bool)>);
+
+impl LaunchFiles {
+    /// Routes a file to the first window while that window is still starting, otherwise to a new window.
+    pub fn open(&self, app: &AppHandle, path: PathBuf) {
+        let mut state = self.0.lock().unwrap();
+        if !state.1 && !state.0.contains_key("main") {
+            state.0.insert("main".into(), path);
+            return;
+        }
+        drop(state);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = new_document_window(app, Some(path)).await {
+                eprintln!("Could not open the document: {error}");
+            }
+        });
+    }
+}
+
+/// Hands a window its launch file once, so a reload keeps the document being edited.
+#[tauri::command]
+pub fn launch_mind_map(
+    window: WebviewWindow,
+    files: tauri::State<LaunchFiles>,
+) -> Result<Option<OpenedDocument>, String> {
+    let path = {
+        let mut state = files.0.lock().unwrap();
+        state.1 |= window.label() == "main";
+        state.0.remove(window.label())
+    };
+    path.map(opened).transpose()
+}
+
+fn opened(path: PathBuf) -> Result<OpenedDocument, String> {
+    // The agent session of a document is looked up by this path, so it must not depend on how the file was reached.
+    let path = path.canonicalize().unwrap_or(path);
+    let document = read_document(&path)?;
+    Ok(OpenedDocument {
+        document: DocumentData::from(&document.map),
+        layout: document.layout,
+        source_markdown: document.source_markdown,
+        path: path.to_string_lossy().into_owned(),
+    })
 }
 
 #[tauri::command]
@@ -54,21 +111,24 @@ pub async fn confirm_unsaved_changes(window: WebviewWindow) -> Result<String, St
     tauri::async_runtime::spawn_blocking(move || {
         let result = window
             .dialog()
-            .message("Save changes to this document before continuing?")
-            .title("Unsaved changes")
+            .message("계속하기 전에 이 문서의 변경 내용을 저장할까요?")
+            .title("저장하지 않은 변경")
             .parent(&window)
             .buttons(MessageDialogButtons::YesNoCancelCustom(
-                "Save".into(),
-                "Discard".into(),
-                "Cancel".into(),
+                "저장".into(),
+                "저장 안 함".into(),
+                "취소".into(),
             ))
             .blocking_show_with_result();
+        // The frontend compares these identifiers, not the labels shown.
         match result {
-            MessageDialogResult::Custom(choice) => choice,
-            MessageDialogResult::Yes => "Save".into(),
-            MessageDialogResult::No => "Discard".into(),
-            _ => "Cancel".into(),
+            MessageDialogResult::Yes => "Save",
+            MessageDialogResult::No => "Discard",
+            MessageDialogResult::Custom(choice) if choice == "저장" => "Save",
+            MessageDialogResult::Custom(choice) if choice == "저장 안 함" => "Discard",
+            _ => "Cancel",
         }
+        .to_string()
     })
     .await
     .map_err(|error| error.to_string())
@@ -82,13 +142,13 @@ pub async fn confirm_delete(window: WebviewWindow, descendants: usize) -> Result
         window
             .dialog()
             .message(format!(
-                "Delete this topic and its {descendants} descendants?"
+                "이 토픽과 하위 토픽 {descendants}개를 삭제할까요?"
             ))
-            .title("Delete topic")
+            .title("토픽 삭제")
             .parent(&window)
             .buttons(MessageDialogButtons::OkCancelCustom(
-                "Delete".into(),
-                "Cancel".into(),
+                "삭제".into(),
+                "취소".into(),
             ))
             .blocking_show()
     })
@@ -112,25 +172,16 @@ pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocumen
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Open mind map")
+            .set_title("마인드맵 열기")
             .add_filter(
-                "fluffy-mind document",
-                &["yaml", "yml", "json", "md", "markdown"],
+                "fluffy-mind 문서",
+                &["fluffymind", "yaml", "yml", "json", "md", "markdown"],
             )
             .blocking_pick_file()
         else {
             return Ok(None);
         };
-        let path = selected.into_path().map_err(|error| error.to_string())?;
-        // The agent session of a document is looked up by this path, so it must not depend on how the file was reached.
-        let path = path.canonicalize().unwrap_or(path);
-        let document = read_document(&path)?;
-        Ok(Some(OpenedDocument {
-            document: DocumentData::from(&document.map),
-            layout: document.layout,
-            source_markdown: document.source_markdown,
-            path: path.to_string_lossy().into_owned(),
-        }))
+        opened(selected.into_path().map_err(|error| error.to_string())?).map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -149,21 +200,21 @@ pub async fn save_mind_map(
         file.layout = layout;
         file.source_markdown = source_markdown;
         let previous = previous_path.as_deref().map(Path::new);
-        if let Some(path) = previous.filter(|p| matches!(extension(p).as_str(), "yaml" | "yml")) {
+        if let Some(path) = previous.filter(|p| matches!(extension(p).as_str(), "fluffymind" | "yaml" | "yml")) {
             write_document(path, &file)?;
             return Ok(previous_path);
         }
         let stem = previous
             .and_then(Path::file_stem)
             .and_then(|s| s.to_str())
-            .unwrap_or("Untitled");
-        let name = format!("{}.mindmap.yaml", stem.trim_end_matches(".mindmap"));
+            .unwrap_or("제목 없음");
+        let name = format!("{}.fluffymind", stem.trim_end_matches(".mindmap"));
         let mut dialog = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Save mind map")
-            .add_filter("fluffy-mind YAML", &["yaml", "yml"])
+            .set_title("마인드맵 저장")
+            .add_filter("fluffy-mind 문서", &["fluffymind", "yaml", "yml"])
             .set_file_name(name);
         if let Some(dir) = previous.and_then(Path::parent) {
             dialog = dialog.set_directory(dir);
@@ -190,12 +241,12 @@ pub async fn export_markdown(
         let name = Path::new(&filename)
             .file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("Mind map.md");
+            .unwrap_or("마인드맵.md");
         let Some(selected) = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Export Markdown")
+            .set_title("Markdown으로 내보내기")
             .add_filter("Markdown", &["md", "markdown"])
             .set_file_name(name)
             .blocking_save_file()
@@ -224,8 +275,8 @@ pub async fn save_png(window: WebviewWindow, data: String, name: String) -> Resu
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Export PNG")
-            .add_filter("PNG image", &["png"])
+            .set_title("PNG로 내보내기")
+            .add_filter("PNG 이미지", &["png"])
             .set_file_name(format!("{name}.png"))
             .blocking_save_file()
         else {

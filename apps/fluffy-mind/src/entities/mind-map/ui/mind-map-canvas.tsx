@@ -1,7 +1,8 @@
 import { visibleNodes } from "../model/visible-nodes";
 import { TopicTitle } from "./topic-title";
-import { Toolbar, IconButton } from "@yoophi/app-kit-react";
-import { Focus, ScanSearch, Lock, Unlock, GitFork, Maximize, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
+import { ZoomBar, IconButton } from "@yoophi/app-kit-react";
+import "@yoophi/app-kit-tokens/canvas-dots.css";
+import { Focus, ScanSearch, Lock, Unlock, GitFork, Minus, NotebookText, Plus, Waypoints } from "lucide-react";
 import { flushSync } from "react-dom";
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SavedLayout } from "../api/documents";
@@ -47,7 +48,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   const [locked, setLocked] = useState(false);
   const controls = { locked, toggleLock: () => setLocked(value => !value) };
   return (
-    <section className="mindmap-canvas" aria-label={nodeGraph ? "그래프 캔버스" : "Mind map canvas"}>
+    <section className="mindmap-canvas" aria-label={nodeGraph ? "그래프 캔버스" : "마인드맵 캔버스"}>
       <div className="mindmap-layer" inert={nodeGraph} style={{ visibility: nodeGraph ? "hidden" : "visible" }}>
         <CanvasSurface {...props} {...controls} active={!nodeGraph} nodeGraph={false} />
       </div>
@@ -382,16 +383,14 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
     }
   }
 
-  // Change grid density by powers of two so dots remain readable at every zoom level.
-  const gridSpacing = 24 * view.scale / 2 ** Math.floor(Math.log2(view.scale));
   return (
     <div data-node-tree={nodeGraph}>
       <div
-        className="mindmap-surface"
+        className="mindmap-surface ak-canvas-dots"
         ref={area}
         tabIndex={0}
         data-region-tool={regionTool}
-        style={{ backgroundSize: `${gridSpacing}px ${gridSpacing}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+        style={{ "--ak-canvas-x": `${view.x}px`, "--ak-canvas-y": `${view.y}px`, "--ak-canvas-zoom": view.scale } as CSSProperties}
         data-panning={panning || dragging !== null}
         onContextMenu={event => {
           if (disabled || locked || !onRootAction) return;
@@ -511,16 +510,13 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
           </div>
         )}
       </div>
-      {!nodeGraph && <p className="mindmap-drag-tip">Drag between topics to reorder or switch sides. Drop onto a topic to move under it.</p>}
-      <Toolbar className="mindmap-zoom" aria-label="Canvas zoom">
-        <IconButton type="button" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomAt(0.8, size.width / 2, size.height / 2)}><Minus size={16} /></IconButton>
-        <output aria-label="Zoom level">{Math.max(1, Math.round(view.scale * 100))}%</output>
-        <IconButton type="button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(1.25, size.width / 2, size.height / 2)}><Plus size={16} /></IconButton>
-        <IconButton type="button" className="mindmap-fit" aria-label="Fit map" title="Fit map (F)" onClick={fitOnce}><Maximize size={15} /></IconButton>
-        <IconButton type="button" aria-label="Keep map fitted" title="Keep map fitted" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></IconButton>
-        <IconButton type="button" aria-label="Zoom to region" title="Zoom to region" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></IconButton>
-        <IconButton type="button" aria-label="Lock objects" title="Lock objects (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</IconButton>
-      </Toolbar>
+      {!nodeGraph && <p className="mindmap-drag-tip">토픽 사이로 끌면 순서나 방향이 바뀌고, 토픽 위에 놓으면 그 아래로 옮겨집니다.</p>}
+      <ZoomBar className="mindmap-zoom" aria-label="캔버스 배율" percent={Math.max(1, Math.round(view.scale * 100))}
+        onZoomOut={() => zoomAt(0.8, size.width / 2, size.height / 2)} onZoomIn={() => zoomAt(1.25, size.width / 2, size.height / 2)} onFit={fitOnce}>
+        <IconButton type="button" aria-label="화면 맞춤 유지" title="화면 맞춤 유지" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></IconButton>
+        <IconButton type="button" aria-label="영역 확대" title="영역 확대" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></IconButton>
+        <IconButton type="button" aria-label="조작 잠금" title="조작 잠금 (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</IconButton>
+      </ZoomBar>
     </div>
   );
 }

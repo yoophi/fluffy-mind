@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, NotebookText, Plus } from "lucide-react";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Button } from "@yoophi/app-kit-react";
+import { Button, Disclosure, Select } from "@yoophi/app-kit-react";
 import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { canMoveTo, visibleNodes, statusLabels, TopicTitle, TopicIcon, ChildProgress, ProgressRing, type TaskStatus, type MapLayout, type MapNode, type MoveTarget } from "../../../entities/mind-map";
@@ -194,7 +194,7 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
     setMarker(dropAt(event.currentTarget, visible, p.id, p.x, p.y)?.marker);
   }
 
-  return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="Document outline">
+  return <Tooltip.Provider delayDuration={250}><aside className="editor-outline" aria-label="문서 개요">
     {layout.nodes.some(n => n.status) && <TaskSearch layout={layout} select={id => { flushSync(() => select(id)); focusRow(id); }} />}
     <ul ref={list} onPointerMove={track} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onPointerUp={event => {
@@ -246,10 +246,10 @@ export function OutlinePanel({ layout, selectedId, disabled, select, edit, inser
 
 function TaskSearch({ layout, select }: Pick<Props, "layout" | "select">) {
   const [open, setOpen] = useState(false);
-  return <details className="task-search" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <Disclosure className="task-search" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>작업 조회 <ProgressRing scope="전체 작업" total={layout.nodes.filter(n => n.status).length} done={layout.nodes.filter(n => n.status === "done").length} /></summary>
     {open && <TaskResults layout={layout} select={select} />}
-  </details>;
+  </Disclosure>;
 }
 
 function TaskResults({ layout, select }: Pick<Props, "layout" | "select">) {
@@ -264,13 +264,13 @@ function TaskResults({ layout, select }: Pick<Props, "layout" | "select">) {
     if (node.status && (filter === "all" || (filter === "open" ? node.status !== "done" : node.status === filter))) tasks.push(node);
   }
   return <>
-    <label>범위 <select value={root.id} onChange={e => setScope(e.target.value)}>
+    <label>범위 <Select value={root.id} onChange={e => setScope(e.target.value)}>
       {layout.nodes.filter(n => n.taskTotal || n.id === root.id).map(n => <option key={n.id} value={n.id}>{n.title}</option>)}
-    </select></label>
-    <label>상태 <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+    </Select></label>
+    <label>상태 <Select value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
       <option value="open">미완료</option><option value="all">모든 작업</option>
       {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-    </select></label>
+    </Select></label>
     <p><ProgressRing scope="범위 내 작업" done={root.taskDone} total={root.taskTotal} /> 검색 결과 {tasks.length}개</p>
     {tasks.map(n => <button type="button" key={n.id} onClick={() => select(n.id)}>{statusLabels[n.status!]} · {n.title}</button>)}
   </>;

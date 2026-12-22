@@ -11,7 +11,7 @@ export default function NotePanel({ node, mode, setMode, change, commit, focusRe
   change: (value: string) => void; commit: () => void; focusRequest?: number;
 }) {
   const modes = [["view", "노트 보기"], ["edit", "편집"]] as const;
-  return <aside className="note-sidebar" aria-label="Note">
+  return <aside className="note-sidebar" aria-label="노트">
     <header className="note-toolbar">
       <div role="tablist" aria-label="노트 모드" onKeyDown={event => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

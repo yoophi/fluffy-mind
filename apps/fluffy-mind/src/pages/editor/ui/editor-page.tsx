@@ -1,5 +1,5 @@
-import { Button, DocumentBar, IconButton, Toolbar } from "@yoophi/app-kit-react";
-import { ArrowDownRight, ListTree, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Button, DocumentBar, IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
+import { ArrowDownRight, FolderOpen, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { CollapsibleResizablePanels, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import type { NoteMode } from "./note-panel";
@@ -96,8 +96,8 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
         <div className="editor-document-title">
           {renamingDocument ? (
             <input
-              autoFocus data-document-title aria-label="Document title" defaultValue={editor.title}
-              placeholder="Use root topic title" onFocus={event => event.currentTarget.select()}
+              autoFocus data-document-title aria-label="문서 제목" defaultValue={editor.title}
+              placeholder="루트 토픽 제목 사용" onFocus={event => event.currentTarget.select()}
               onBlur={event => {
                 editor.renameDocument(event.currentTarget.value);
                 setRenamingDocument(false);
@@ -114,25 +114,28 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           ) : (
             <h1>
               <button type="button" disabled={editor.pending} title={editor.title}
-                aria-label={`Rename document: ${editor.title}`} onClick={() => setRenamingDocument(true)}>
+                aria-label={`문서 이름 바꾸기: ${editor.title}`} onClick={() => setRenamingDocument(true)}>
                 <span>{editor.title}</span><Pencil size={13} aria-hidden="true" />
               </button>
             </h1>
           )}
-          <p role="status" title={fileName}>{editor.pending ? "Waiting for file selection…" : editor.dirty ? "Unsaved changes" : fileName ?? "Local document"}</p>
+          <p role="status" title={fileName}>{editor.pending ? "파일 선택 대기 중…" : editor.dirty ? "저장하지 않은 변경 있음" : fileName ?? "저장 전 문서"}</p>
         </div>
-        <Toolbar className="editor-node-actions" aria-label="Topic actions">
-          <Button type="button" variant="outline" disabled={!editor.canAddChild || editor.pending} onClick={() => editor.insert(false)} title="Add child (Option+Enter)"><Plus size={17} /> Child</Button>
-          <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="Add sibling (Shift+Enter)"><ArrowDownRight size={16} /> Sibling</Button>
+        <Toolbar className="editor-node-actions" aria-label="문서 및 토픽 동작">
+          <Button type="button" variant="outline" disabled={editor.pending} onClick={editor.open}><FolderOpen size={16} /> 열기</Button>
+          <Button type="button" disabled={editor.pending} onClick={editor.save}><Save size={16} /> 저장</Button>
           <span className="editor-action-divider" />
-          <IconButton disabled={editor.pending || !editor.selectedId} onClick={() => editor.edit(editor.selected.id)} aria-label="Rename topic" title="Rename topic (F2)"><Pencil size={16} /></IconButton>
-          <IconButton className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="Delete topic" title="Delete topic"><Trash2 size={16} /></IconButton>
+          <Button type="button" variant="outline" disabled={!editor.canAddChild || editor.pending} onClick={() => editor.insert(false)} title="하위 토픽 추가 (Option+Enter)"><Plus size={17} /> 하위 토픽</Button>
+          <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="형제 토픽 추가 (Shift+Enter)"><ArrowDownRight size={16} /> 형제 토픽</Button>
+          <span className="editor-action-divider" />
+          <IconButton disabled={editor.pending || !editor.selectedId} onClick={() => editor.edit(editor.selected.id)} aria-label="토픽 이름 바꾸기" title="토픽 이름 바꾸기 (F2)"><Pencil size={16} /></IconButton>
+          <IconButton className="editor-delete" disabled={editor.selected.parentId === null || editor.pending} onClick={() => void editor.remove()} aria-label="토픽 삭제" title="토픽 삭제"><Trash2 size={16} /></IconButton>
         </Toolbar>
       </DocumentBar>
       {editor.error && (
         <div className="editor-error" role="alert">
           <span>{editor.error}</span>
-          <IconButton type="button" aria-label="Dismiss error" onClick={editor.clearError}><X size={17} /></IconButton>
+          <IconButton type="button" aria-label="오류 닫기" onClick={editor.clearError}><X size={17} /></IconButton>
         </div>
       )}
       <CollapsibleResizablePanels
@@ -140,21 +143,20 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
         leftPanel={{
           id: "outline",
           keepMounted: true,
-          title: <span className="editor-outline-heading"><ListTree size={16} aria-hidden="true" /> Outline <span>{editor.map.nodes.length}</span></span>,
+          title: <span className="editor-outline-heading"><ListTree size={16} aria-hidden="true" /> 개요 <span>{editor.map.nodes.length}</span></span>,
           defaultSize: "20%",
           minSize: "160px",
           maxSize: "340px",
           contentClassName: "editor-outline-pane",
-          content: <>
+          content: (
             <OutlinePanel key={editor.openGeneration} ref={outline} layout={editor.layout} selectedId={editor.selectedId}
               disabled={editor.pending} select={selectOutline} edit={editor.edit} insert={() => editor.insert(true)} openNote={openNote}
               move={(id, target) => editor.move(id, target, "outline")} />
-            <AgentBar agent={agent} openSettings={() => setSettings(true)} />
-          </>,
+          ),
         }}
         rightPanel={{
           id: "canvas",
-          title: "Canvas",
+          title: "캔버스",
           showTitle: false,
           defaultSize: "80%",
           minSize: "420px",
@@ -200,6 +202,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           ),
         }}
       />
+      <StatusBar start={`토픽 ${editor.map.nodes.length}개`} end={<AgentBar agent={agent} openSettings={() => setSettings(true)} />} />
       <SettingsDialog open={settings} close={() => setSettings(false)} agent={agent} />
     </main>
   );

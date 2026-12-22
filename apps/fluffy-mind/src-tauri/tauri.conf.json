@@ -17,7 +17,7 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*"
     }
   },
-  "bundle": { "active": true, "targets": "all", "resources": {
+  "bundle": { "active": true, "fileAssociations": [{ "ext": ["fluffymind"], "name": "fluffy-mind document", "role": "Editor", "rank": "Owner", "exportedType": { "identifier": "com.yoophi.fluffy-mind.document", "conformsTo": ["public.yaml"] } }], "targets": "all", "resources": {
     "../../../plugins/fluffy-mind/skills/fluffy-mind/SKILL.md": "skills/fluffy-mind/SKILL.md"
   }, "icon": ["icons/icon.icns", "icons/icon.png"] }
 }

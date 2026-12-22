@@ -58,17 +58,7 @@
   position: absolute;
   bottom: 24px;
   right: 25px;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 4px 12px #51433113;
-  font-family: var(--app-font);
 }
-.mindmap-zoom output { min-width: 43px; text-align: center; font-size: 12px; font-weight: 650; }
-.mindmap-zoom .mindmap-fit { margin-left: 4px; border-left: 1px solid var(--border); border-radius: 0 6px 6px 0; }
 
 .mindmap-node[data-dragged="true"] { opacity: .46; }
 .mindmap-node[data-drop="parent"] { outline: 2px solid var(--success); outline-offset: 3px; }
@@ -165,16 +155,9 @@
 [data-node-tree="true"] .mindmap-topic-select { cursor: grab; user-select: none; }
 [data-node-tree="true"] .mindmap-topic-select:active { cursor: grabbing; }
 
-.mindmap-surface { background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 22%, transparent) 1px, transparent 1.3px); }
 .mindmap-surface[data-region-tool="true"], .mindmap-surface[data-region-tool="true"] button { cursor: crosshair; }
 .mindmap-region { position: absolute; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
-.mindmap-zoom button[aria-pressed="true"] { background: var(--secondary); color: var(--primary); }
 
-.task-status {
-  flex: none; font: 500 11px/1.4 var(--app-font); color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-.task-status { cursor: pointer; background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 1px 3px; }
 .task-status[data-status="done"] { color: var(--success); }
 .task-status[data-status="doing"] { color: var(--primary); }
 .task-status[data-status="blocked"] { color: var(--destructive); }

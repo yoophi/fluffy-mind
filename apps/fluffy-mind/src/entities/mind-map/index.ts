@@ -1,4 +1,4 @@
-export { openDocument, saveDocument, exportMarkdown, savePng, type OpenedDocument, type SavedLayout } from "./api/documents";
+export { openDocument, launchDocument, saveDocument, exportMarkdown, savePng, type OpenedDocument, type SavedLayout } from "./api/documents";
 export { demoMap, documentTitle, withDocumentTitle, maxDepth, maxNodes, maxTitleLength, newMap, type BranchSide, statusLabels, type ChangeStatus, type TaskStatus, type MapNode, type MoveTarget, type MindMap } from "./model/document";
 export { canMoveTo, layoutMap, type MapLayout } from "./model/layout";
 export { insertNode, moveNode, removeNodes, subtreeIds, toMarkdownOutline } from "./model/edit";

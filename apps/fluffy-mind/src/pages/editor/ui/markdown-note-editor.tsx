@@ -21,7 +21,7 @@ export default function MarkdownEditor({ initial, onChange, onCommit, focusReque
       extensions: [
         minimalSetup, markdown(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ "aria-label": "Markdown note", "aria-multiline": "true" }),
+        EditorView.contentAttributes.of({ "aria-label": "Markdown 노트", "aria-multiline": "true" }),
         EditorView.updateListener.of(update => {
           if (!syncing.current && update.docChanged) callbacks.current.onChange(update.state.doc.toString());
         }),

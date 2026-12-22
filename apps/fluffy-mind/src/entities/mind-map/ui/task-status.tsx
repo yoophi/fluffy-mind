@@ -1,3 +1,4 @@
+import { Select } from "@yoophi/app-kit-react";
 import { Ban, Circle, CircleCheck, CircleDot } from "lucide-react";
 import { statusLabels, type ChangeStatus, type TaskStatus } from "../model/document";
 import type { PlacedNode } from "../model/layout";
@@ -32,7 +33,7 @@ export function ProgressRing({ total, done, scope, label = `${scope} ${total}개
 }
 
 export function TaskStatusControl({ node, disabled, change }: { node: PlacedNode; disabled?: boolean; change: ChangeStatus }) {
-  return <select className="task-status" data-status={node.status} aria-label="작업 상태"
+  return <Select className="task-status" data-status={node.status} aria-label="작업 상태"
       title="Alt+1 대기, Alt+2 진행 중, Alt+3 차단, Alt+4 완료, Alt+0 일반 토픽"
       onKeyDown={event => {
         if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -45,5 +46,5 @@ export function TaskStatusControl({ node, disabled, change }: { node: PlacedNode
       onChange={event => change(node.id, (event.target.value || undefined) as TaskStatus | undefined)}>
       <option value="">일반 토픽</option>
       {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-    </select>;
+    </Select>;
 }

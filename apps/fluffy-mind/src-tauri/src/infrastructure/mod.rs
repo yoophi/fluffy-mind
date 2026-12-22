@@ -34,7 +34,7 @@ pub fn read_document(path: &Path) -> Result<Document, String> {
                 .into(),
         ),
         "md" | "markdown" => markdown::import(path, text)?,
-        "yaml" | "yml" => {
+        "fluffymind" | "yaml" | "yml" => {
             let mut options = serde_saphyr::Options::default();
             options.reject_unsupported_tags = true;
             options.reject_tagged_field_names = true;
@@ -44,7 +44,7 @@ pub fn read_document(path: &Path) -> Result<Document, String> {
                 .max_aliases = 0;
             serde_saphyr::from_str_with_options(&text, options).map_err(|e| e.to_string())?
         }
-        _ => return Err("Choose a YAML, Markdown or legacy JSON file.".into()),
+        _ => return Err("Choose a fluffy-mind, YAML, Markdown or legacy JSON file.".into()),
     };
     document.validate()?;
     Ok(document)
@@ -52,8 +52,8 @@ pub fn read_document(path: &Path) -> Result<Document, String> {
 
 pub fn write_document(path: &Path, document: &Document) -> Result<(), String> {
     document.validate()?;
-    if !matches!(extension(path).as_str(), "yaml" | "yml") {
-        return Err("Choose a .yaml or .yml filename.".into());
+    if !matches!(extension(path).as_str(), "fluffymind" | "yaml" | "yml") {
+        return Err("Choose a .fluffymind, .yaml or .yml filename.".into());
     }
     let text = serde_saphyr::to_string(document).map_err(|e| e.to_string())?;
     write_text(path, &text)
@@ -100,6 +100,24 @@ mod tests {
         let untitled = read_document(&yaml).unwrap();
         let output = serde_json::to_value(DocumentData::from(&untitled.map)).unwrap();
         assert!(output.get("title").is_none());
+    }
+
+    #[test]
+    fn fluffymind_files_hold_the_same_yaml_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("map.fluffymind");
+        let doc = read_document(&{
+            let old = dir.path().join("map.json");
+            fs::write(&old, JSON).unwrap();
+            old
+        })
+        .unwrap();
+        write_document(&path, &doc).unwrap();
+        assert_eq!(read_document(&path).unwrap(), doc);
+        assert_eq!(
+            read_document(&path).unwrap(),
+            serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap()
+        );
     }
 
     #[test]

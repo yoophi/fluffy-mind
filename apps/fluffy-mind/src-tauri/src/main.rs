@@ -14,27 +14,27 @@ fn main() {
         .menu(|app| {
             let menu = Menu::default(app)?;
             let new =
-                MenuItem::with_id(app, "new-document", "New Window", true, Some("CmdOrCtrl+N"))?;
-            let open = MenuItem::with_id(app, "open-document", "Open…", true, Some("CmdOrCtrl+O"))?;
-            let save = MenuItem::with_id(app, "save-document", "Save", true, Some("CmdOrCtrl+S"))?;
+                MenuItem::with_id(app, "new-document", "새 창", true, Some("CmdOrCtrl+N"))?;
+            let open = MenuItem::with_id(app, "open-document", "열기…", true, Some("CmdOrCtrl+O"))?;
+            let save = MenuItem::with_id(app, "save-document", "저장", true, Some("CmdOrCtrl+S"))?;
             let export = MenuItem::with_id(
                 app,
                 "export-map",
-                "Export Map as Markdown…",
+                "맵을 Markdown으로 내보내기…",
                 true,
                 None::<&str>,
             )?;
             let image = MenuItem::with_id(
                 app,
                 "export-image",
-                "Export View as PNG…",
+                "현재 화면을 PNG로 내보내기…",
                 true,
                 None::<&str>,
             )?;
             let original = MenuItem::with_id(
                 app,
                 "export-original",
-                "Export Original Markdown…",
+                "원본 Markdown 내보내기…",
                 false,
                 None::<&str>,
             )?;
@@ -61,7 +61,7 @@ fn main() {
             } else if event.id() == "new-document" {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Err(error) = inbound::new_document_window(app).await {
+                    if let Err(error) = inbound::new_document_window(app, None).await {
                         eprintln!("Could not open a new window: {error}");
                     }
                 });
@@ -88,6 +88,7 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
+        .manage(inbound::LaunchFiles::default())
         .setup(|app| {
             app.manage(inbound::agent::Desktop::new(app.handle())?);
             if let Err(error) = mcp::start(app.handle()) {
@@ -109,6 +110,7 @@ fn main() {
             inbound::confirm_unsaved_changes,
             inbound::confirm_delete,
             inbound::open_mind_map,
+            inbound::launch_mind_map,
             inbound::save_mind_map,
             inbound::export_markdown,
             inbound::save_png,
@@ -121,6 +123,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build fluffy-mind")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                for path in urls.iter().filter_map(|url| url.to_file_path().ok()) {
+                    app.state::<inbound::LaunchFiles>().open(app, path);
+                }
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 let windows = app.webview_windows();
                 if !windows.is_empty() {

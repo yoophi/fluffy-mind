@@ -40,7 +40,7 @@ export function moveNode(map: MindMap, layout: MapLayout, id: string, { parentId
   return { ...map, nodes };
 }
 
-/** Adds "New topic" right below `selected` as a sibling, or as its last child. */
+/** Adds "새 토픽" right below `selected` as a sibling, or as its last child. */
 export function insertNode(map: MindMap, selected: PlacedNode, sibling: boolean, id: string): MindMap | null {
   if (map.nodes.length >= maxNodes) return null;
   const parent = sibling ? selected.parentId : selected.id;
@@ -50,7 +50,7 @@ export function insertNode(map: MindMap, selected: PlacedNode, sibling: boolean,
   nodes.splice(sibling ? nodes.findIndex(node => node.id === selected.id) + 1 : nodes.length, 0, {
     id,
     parentId: parent,
-    title: "New topic",
+    title: "새 토픽",
     side: sibling && selected.depth === 1 && selected.direction === "left" ? "left" : undefined,
   });
   return { ...map, nodes };

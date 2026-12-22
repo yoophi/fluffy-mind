@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   documentTitle, withDocumentTitle,
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
-  newMap, openDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
+  newMap, openDocument, launchDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
@@ -68,7 +68,7 @@ export function useEditor(initialMap: MindMap | null = null) {
     const updated = { ...current.map, nodes: current.map.nodes.map(item =>
       item.id === draft.id ? { ...item, note } : item) };
     flushSync(() => setMap(updated));
-    if (current.path && /\.ya?ml$/i.test(current.path)) {
+    if (current.path && /\.(fluffymind|ya?ml)$/i.test(current.path)) {
       noteWrite.current = noteWrite.current.then(async () => {
         await saveCurrent(updated, current.path);
       }).catch((cause: unknown) => setError(String(cause)));
@@ -117,11 +117,11 @@ export function useEditor(initialMap: MindMap | null = null) {
     void runFileAction(async () => {
       if (original) {
         const source = openedFile?.sourceMarkdown;
-        if (!source) throw new Error("This document has no imported Markdown source.");
+        if (!source) throw new Error("이 문서에는 가져온 Markdown 원본이 없습니다.");
         await exportMarkdown(source.filename, source.text);
         return;
       }
-      await exportMarkdown("Mind map.md", toMarkdownOutline(snapshot.current.map));
+      await exportMarkdown("마인드맵.md", toMarkdownOutline(snapshot.current.map));
     });
   }
 
@@ -187,6 +187,8 @@ export function useEditor(initialMap: MindMap | null = null) {
 
   useEffect(() => {
     if (!isTauri()) return;
+    // a file opened from Finder replaces the starter map
+    void launchDocument().then((opened) => { if (opened) replaceMap(opened); }).catch((cause) => setError(String(cause)));
     const win = getCurrentWindow();
     const listeners = [
       win.listen<EditorRequest>("mcp-editor", ({ payload }) => handleMcp.current?.(payload)),
@@ -278,11 +280,11 @@ export function useEditor(initialMap: MindMap | null = null) {
       const descendants = removed.size - 1;
       const ok = isTauri()
         ? await invoke<boolean>("confirm_delete", { descendants })
-        : window.confirm(`Delete this topic and its ${descendants} descendants?`);
+        : window.confirm(`이 토픽과 하위 토픽 ${descendants}개를 삭제할까요?`);
       if (!ok || busy.current) return;
     }
     if (snapshot.current.map !== map) {
-      setError("The document changed while confirming deletion. Review the current branch and retry.");
+      setError("삭제를 확인하는 동안 문서가 바뀌었습니다. 현재 가지를 확인한 뒤 다시 시도하세요.");
       return;
     }
     flushSync(() => {

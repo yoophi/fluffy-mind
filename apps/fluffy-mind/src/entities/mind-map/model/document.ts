@@ -34,7 +34,7 @@ const lineBreaksAndControls = /[\p{Cc}\u2028\u2029]+/gu;
 
 export function documentTitle(map: MindMap): string {
   const title = map.title ?? map.nodes.find(node => node.id === map.rootId)?.title;
-  return title?.replace(lineBreaksAndControls, " ").trim() || "Untitled map";
+  return title?.replace(lineBreaksAndControls, " ").trim() || "제목 없는 맵";
 }
 
 export function withDocumentTitle(map: MindMap, title: string | null): MindMap {
@@ -48,7 +48,7 @@ export function withDocumentTitle(map: MindMap, title: string | null): MindMap {
 
 export function newMap(): MindMap {
   const id = crypto.randomUUID();
-  return { version: 1, rootId: id, nodes: [{ id, parentId: null, title: "Untitled map" }] };
+  return { version: 1, rootId: id, nodes: [{ id, parentId: null, title: "제목 없는 맵" }] };
 }
 
 export function demoMap(): MindMap {

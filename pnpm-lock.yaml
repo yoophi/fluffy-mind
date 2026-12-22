@@ -29,11 +29,11 @@ importers:
         specifier: ^2
         version: 2.12.5
       '@yoophi/app-kit-react':
-        specifier: file:../../vendor/app-kit/yoophi-app-kit-react-2026.12.2.tgz
-        version: file:vendor/app-kit/yoophi-app-kit-react-2026.12.2.tgz(@types/react@19.3.3)(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-react-2026.12.3.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-react-2026.12.3.tgz(@types/react@19.3.3)(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@yoophi/app-kit-tokens':
-        specifier: file:../../vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz
-        version: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz
+        specifier: file:../../vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz
+        version: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz
       '@yoophi/workbench-agent-chat':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/workbench-agent-chat
@@ -1540,16 +1540,16 @@ packages:
   '@webcontainer/env@1.1.1':
     resolution: {integrity: sha512-6aN99yL695Hi9SuIk1oC88l9o0gmxL1nGWWQ/kNy81HigJ0FoaoTXpytCj6ItzgyCEwA9kF1wixsTuv5cjsgng==}
 
-  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.2.tgz':
-    resolution: {integrity: sha512-iMzSa+yhYIKdARpZINwMG7hATlVCRKqyyoIjtyEW1Qt5u3cV6iq4zEFvNSBATc8xoHxZdO8Zk5FfflsK9L2KiA==, tarball: file:vendor/app-kit/yoophi-app-kit-react-2026.12.2.tgz}
-    version: 2026.12.2
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.3.tgz':
+    resolution: {integrity: sha512-n7GSEiBoas50rS9itR0WOQSjnafRoP96498ML1+UkllyUJv4IqTcALNN0T6VkcQF7jqws4++rmqFAMO9/kG8gA==, tarball: file:vendor/app-kit/yoophi-app-kit-react-2026.12.3.tgz}
+    version: 2026.12.3
     peerDependencies:
-      '@yoophi/app-kit-tokens': 2026.12.2
+      '@yoophi/app-kit-tokens': 2026.12.3
       react: ^19.0.0
 
-  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz':
-    resolution: {integrity: sha512-q6kNfbvqhVQlz9MUmkIMqhLSQFwO0Q6zbLN+4ue023KiSleVmH1xsjm78n8Y3fM9+Rpkjej7AMfeHBoVupPqNQ==, tarball: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz}
-    version: 2026.12.2
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz':
+    resolution: {integrity: sha512-qrCGuTcb3g1MyVPu0D1njYqQvqSKHOiyvi8MrS6WCx3rodze3HyaMaD1UfLE/XD0N5aCXyrYrzq4WMsW0xzyTA==, tarball: file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz}
+    version: 2026.12.3
 
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
@@ -4001,10 +4001,10 @@ snapshots:
 
   '@webcontainer/env@1.1.1': {}
 
-  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.2.tgz(@types/react@19.3.3)(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@yoophi/app-kit-react@file:vendor/app-kit/yoophi-app-kit-react-2026.12.3.tgz(@types/react@19.3.3)(@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@radix-ui/react-slot': 1.5.0(@types/react@19.3.3)(react@19.3.1)
-      '@yoophi/app-kit-tokens': file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz
+      '@yoophi/app-kit-tokens': file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       react: 19.3.1
@@ -4013,7 +4013,7 @@ snapshots:
       - '@types/react'
       - react-dom
 
-  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.2.tgz': {}
+  '@yoophi/app-kit-tokens@file:vendor/app-kit/yoophi-app-kit-tokens-2026.12.3.tgz': {}
 
   agent-base@7.1.4: {}
 

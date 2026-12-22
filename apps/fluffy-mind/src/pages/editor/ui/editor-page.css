@@ -120,16 +120,16 @@
 .outline-note-tooltip .note-preview > :last-child { margin-bottom: 0; }
 
 .task-search { padding: 8px; font-size: 12px; border-bottom: 1px solid var(--border); }
-.task-search summary { cursor: pointer; }
 .task-search label { display: flex; align-items: center; gap: 6px; margin-block: 5px; }
-.task-search select { min-width: 0; max-width: 80%; background: var(--card); }
+.task-search select { min-width: 0; max-width: 80%; }
 .task-search button { display: block; padding-inline: 6px; text-align: start; }
 
 .node-inspector { height: 100%; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; background: var(--card); color: var(--foreground); }
 .node-inspector header, .inspector-color, .inspector-progress { display: flex; gap: 8px; align-items: center; }
 .node-inspector > header { justify-content: space-between; font-weight: 650; }
 .node-inspector label { display: grid; gap: 4px; font-size: 12px; color: var(--muted-foreground); }
-.node-inspector :is(textarea, select) { width: 100%; border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; color: var(--foreground); background: var(--background); font: inherit; }
+.node-inspector textarea { width: 100%; border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; color: var(--foreground); background: var(--background); font: inherit; }
+.node-inspector select { width: 100%; }
 .node-inspector textarea { resize: vertical; }
 .inspector-color-field { display: grid; gap: 4px; }
 .inspector-color button { font-size: 12px; }
@@ -160,10 +160,10 @@
 .settings-dialog h3 { font-size: 14px; font-weight: 650; }
 .settings-dialog section > p { margin: 2px 0 12px; color: var(--muted-foreground); font-size: 12px; }
 
-/* The pane stays the outline's scroll container; the agent bar sticks to its bottom edge. */
+/* The pane is the outline's scroll container; the outline fills it. */
 .editor-outline-pane { display: flex; flex-direction: column; }
 .editor-outline-pane > :first-child { flex: 1 0 auto; }
-.agent-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--sidebar); font-size: 12px; }
+.agent-bar { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
 .agent-bar-model { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px; border-radius: 6px; font-weight: 650; cursor: pointer; }
 .agent-bar-model:hover:not(:disabled) { background: var(--selection); }
 .agent-bar-model:disabled { opacity: .55; cursor: default; }
@@ -174,7 +174,7 @@
 .agent-dot[data-tone="busy"] { background: var(--warning); }
 
 .agent-menu {
-  inset: auto auto 44px 8px; width: 280px; max-height: min(70dvh, 560px); margin: 0; padding: 8px; overflow: auto;
+  inset: auto 8px 44px auto; width: 280px; max-height: min(70dvh, 560px); margin: 0; padding: 8px; overflow: auto;
   border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground);
   box-shadow: 0 10px 34px #24342b33; font-family: var(--app-font); font-size: 13px;
 }
@@ -225,7 +225,7 @@
 .agent-menu h3 .agent-bar-usage { letter-spacing: 0; }
 .agent-menu-account, .agent-menu-usage { padding: 0 8px 2px; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
 .agent-menu-account { padding-top: 4px; }
-/* When the sidebar is narrow the state text gives way before the model name does. */
+/* When the window is narrow the state text gives way before the model name does. */
 .agent-bar-state { flex-shrink: 1000; }
 .node-inspector > .ak-inspector-section { display: flex; flex-direction: column; flex: 1 0 auto; }
 
