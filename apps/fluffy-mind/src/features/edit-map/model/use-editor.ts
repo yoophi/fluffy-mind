@@ -82,7 +82,8 @@ export function useEditor(initialMap: MindMap | null = null) {
       } satisfies DraftDocument };
     },
     save: () => saveCurrent(),
-    restore: (draft) => {
+    restore: async (draft) => {
+      if (draft.path) await invoke("remember_file", { path: draft.path });
       replaceMap({ ...draft.document, path: draft.path }, draft.history);
       setSavedMap(null);
     },

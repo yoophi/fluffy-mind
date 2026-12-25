@@ -92,6 +92,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpState::default())
         .manage(inbound::LaunchFiles::default())
+        .manage(inbound::seen_files::SeenFiles::default())
         .setup(|app| {
             app.manage(drafts::Drafts::new(app.handle())?);
             app.manage(history::History::new(app.handle())?);
@@ -109,6 +110,9 @@ fn main() {
                     .state::<inbound::agent::Desktop>()
                     .retire(window.label());
                 window.state::<drafts::Drafts>().release(window.label());
+                window
+                    .state::<inbound::seen_files::SeenFiles>()
+                    .forget(window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -131,6 +135,7 @@ fn main() {
             inbound::open_mind_map,
             inbound::launch_mind_map,
             inbound::save_mind_map,
+            inbound::seen_files::remember_file,
             inbound::export_markdown,
             inbound::save_png,
             inbound::set_original_export_available,

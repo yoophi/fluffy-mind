@@ -2,16 +2,18 @@ pub mod agent;
 pub mod drafts;
 pub mod history;
 pub mod mcp;
+pub mod seen_files;
 
 use crate::{
     application::{CanvasLayout, Document, DocumentData, MarkdownSource},
     infrastructure::{extension, read_document, write_bytes, write_document, write_text},
 };
+use seen_files::SeenFiles;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 // AppKit maintains the Window menu from native window titles. Other desktops
 // share Tauri's application menu, with one entry per live window label.
@@ -116,12 +118,13 @@ pub fn launch_mind_map(
         state.1 |= window.label() == "main";
         state.0.remove(window.label())
     };
-    path.map(opened).transpose()
+    path.map(|path| opened(&window, path)).transpose()
 }
 
-fn opened(path: PathBuf) -> Result<OpenedDocument, String> {
+fn opened(window: &WebviewWindow, path: PathBuf) -> Result<OpenedDocument, String> {
     // The agent session of a document is looked up by this path, so it must not depend on how the file was reached.
     let path = path.canonicalize().unwrap_or(path);
+    window.state::<SeenFiles>().remember(window.label(), &path);
     let document = read_document(&path)?;
     Ok(OpenedDocument {
         document: DocumentData::from(&document.map),
@@ -134,7 +137,6 @@ fn opened(path: PathBuf) -> Result<OpenedDocument, String> {
 /// WKWebView in Tauri has no confirm panel, so `window.confirm()` always returns false there.
 #[tauri::command]
 pub async fn confirm_delete(window: WebviewWindow, descendants: usize) -> Result<bool, String> {
-    use tauri_plugin_dialog::MessageDialogButtons;
     tauri::async_runtime::spawn_blocking(move || {
         window
             .dialog()
@@ -176,10 +178,31 @@ pub async fn open_mind_map(window: WebviewWindow) -> Result<Option<OpenedDocumen
         else {
             return Ok(None);
         };
-        opened(selected.into_path().map_err(|error| error.to_string())?).map(Some)
+        let path = selected.into_path().map_err(|error| error.to_string())?;
+        opened(&window, path).map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+const SAVE_AS: &str = "다른 이름으로 저장";
+const OVERWRITE: &str = "덮어쓰기";
+
+fn ask_about_change(window: &WebviewWindow, path: &Path) -> MessageDialogResult {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    window
+        .dialog()
+        .message(format!(
+            "‘{name}’ 파일이 이 창에서 연 뒤에 다른 곳에서 바뀌었습니다. 덮어쓰면 그 변경이 사라집니다."
+        ))
+        .title("파일이 바뀌었습니다")
+        .parent(window)
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            SAVE_AS.into(),
+            OVERWRITE.into(),
+            "취소".into(),
+        ))
+        .blocking_show_with_result()
 }
 
 #[tauri::command]
@@ -198,8 +221,18 @@ pub async fn save_mind_map(
         if let Some(path) =
             previous.filter(|p| matches!(extension(p).as_str(), "fluffymind" | "yaml" | "yml"))
         {
-            write_document(path, &file)?;
-            return Ok(previous_path);
+            let seen = window.state::<SeenFiles>();
+            let overwrite = !seen.changed(window.label(), path)
+                || match ask_about_change(&window, path) {
+                    MessageDialogResult::Custom(choice) if choice == SAVE_AS => false,
+                    MessageDialogResult::Custom(choice) if choice == OVERWRITE => true,
+                    _ => return Ok(None),
+                };
+            if overwrite {
+                write_document(path, &file)?;
+                seen.remember(window.label(), path);
+                return Ok(previous_path);
+            }
         }
         let stem = previous
             .and_then(Path::file_stem)
@@ -222,6 +255,7 @@ pub async fn save_mind_map(
         let path = selected.into_path().map_err(|error| error.to_string())?;
         write_document(&path, &file)?;
         let path = path.canonicalize().unwrap_or(path);
+        window.state::<SeenFiles>().remember(window.label(), &path);
         Ok(Some(path.to_string_lossy().into_owned()))
     })
     .await
