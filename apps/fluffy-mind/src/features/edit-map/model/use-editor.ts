@@ -3,6 +3,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDrafts } from "../../drafts";
+import { useHistory } from "../../history";
 import {
   documentTitle, withDocumentTitle,
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
@@ -23,6 +25,9 @@ type EditorReply = { status: "ok"; snapshot: EditorSnapshot; image?: string } | 
 /** Outline moves use document order across both sides of the root. */
 export type EditSurface = "canvas" | "outline";
 
+/** What a draft holds: the opened document without its path, which the draft keeps itself. */
+type DraftDocument = Omit<OpenedDocument, "path">;
+
 export function useEditor(initialMap: MindMap | null = null) {
   const [map, setMap] = useState(() => {
     if (initialMap) return initialMap;
@@ -37,7 +42,7 @@ export function useEditor(initialMap: MindMap | null = null) {
   const [path, setPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [openedFile, setOpenedFile] = useState<OpenedDocument | null>(null);
+  const [openedFile, setOpenedFile] = useState<DraftDocument | null>(null);
   const [openGeneration, setOpenGeneration] = useState(0);
   const canvasSnapshot = useRef<SavedLayout | null>(null);
   const busy = useRef(false);
@@ -57,16 +62,46 @@ export function useEditor(initialMap: MindMap | null = null) {
   const noteDraft = useRef<{ id: string; text: string } | null>(null);
   const noteWrite = useRef(Promise.resolve());
 
-  function commitNote() {
+  /** The map with the note being typed, which joins it only when the note loses focus. */
+  function withNoteDraft(map: MindMap) {
     const draft = noteDraft.current;
-    noteDraft.current = null;
-    if (!draft) return;
+    const node = draft && map.nodes.find(item => item.id === draft.id);
+    const note = draft?.text.trim() ? draft.text : undefined;
+    if (!node || node.note === note) return map;
+    return { ...map, nodes: map.nodes.map(item => item === node ? { ...item, note } : item) };
+  }
+
+  const versions = useHistory(map, (cause) => setError(`편집 히스토리: ${String(cause)}`));
+  const drafts = useDrafts<DraftDocument>({
+    read: () => {
+      const { map: saved, path, dirty } = snapshot.current;
+      const document = withNoteDraft(saved);
+      if (!dirty && document === saved) return null;
+      return { title: documentTitle(document), path, history: versions.id(), document: {
+        document, layout: canvasSnapshot.current, sourceMarkdown: openedFile?.sourceMarkdown ?? null,
+      } satisfies DraftDocument };
+    },
+    save: () => saveCurrent(),
+    restore: (draft) => {
+      replaceMap({ ...draft.document, path: draft.path }, draft.history);
+      setSavedMap(null);
+    },
+    replaceable: (path) => !busy.current && !snapshot.current.dirty && !noteDraft.current
+      && (snapshot.current.path === null || snapshot.current.path === path),
+    discarded: () => versions.forget(),
+    settle: async () => {
+      commitNote();
+      await noteWrite.current;
+      await versions.flush();
+    },
+    onError: (cause) => setError(String(cause)),
+  }, [map, savedMap, path]);
+
+  function commitNote() {
     const current = snapshot.current;
-    const node = current.map.nodes.find(item => item.id === draft.id);
-    const note = draft.text.trim() ? draft.text : undefined;
-    if (!node || node.note === note) return;
-    const updated = { ...current.map, nodes: current.map.nodes.map(item =>
-      item.id === draft.id ? { ...item, note } : item) };
+    const updated = withNoteDraft(current.map);
+    noteDraft.current = null;
+    if (updated === current.map) return;
     flushSync(() => setMap(updated));
     if (current.path && /\.(fluffymind|ya?ml)$/i.test(current.path)) {
       noteWrite.current = noteWrite.current.then(async () => {
@@ -91,21 +126,19 @@ export function useEditor(initialMap: MindMap | null = null) {
     if (savedPath === null) return false;
     setPath(savedPath);
     flushSync(() => setSavedMap(map));
+    drafts.saved();
+    versions.bind(savedPath);
     return true;
-  }
-
-  async function mayLeave() {
-    if (!snapshot.current.dirty) return true;
-    const choice = await invoke<string>("confirm_unsaved_changes");
-    if (choice === "Save") return saveCurrent();
-    return choice === "Discard";
   }
 
   function open() {
     void runFileAction(async () => {
-      if (!(await mayLeave())) return;
-      const opened = await openDocument();
-      if (opened) replaceMap(opened);
+      const leave = await drafts.leave();
+      const opened = leave && await openDocument();
+      if (!opened) return;
+      await leave();
+      replaceMap(opened);
+      await drafts.show(opened.path);
     });
   }
 
@@ -157,7 +190,7 @@ export function useEditor(initialMap: MindMap | null = null) {
         flushSync(() => setViewportCommand(update));
       } else if (update) {
         if (revision !== update.revision) throw new Error("Document changed. Read the window again.");
-        flushSync(() => {
+        versions.byAgent(() => {
           if ("title" in update) {
             setMap(withDocumentTitle(map, update.title));
             return;
@@ -181,14 +214,24 @@ export function useEditor(initialMap: MindMap | null = null) {
 
   function close() {
     void runFileAction(async () => {
-      if (await mayLeave()) await getCurrentWindow().destroy();
+      const leave = await drafts.leave();
+      if (!leave) return;
+      await leave();
+      await versions.flush();
+      await getCurrentWindow().destroy();
     });
   }
 
   useEffect(() => {
     if (!isTauri()) return;
     // a file opened from Finder replaces the starter map
-    void launchDocument().then((opened) => { if (opened) replaceMap(opened); }).catch((cause) => setError(String(cause)));
+    void launchDocument().then(async (opened) => {
+      if (opened) {
+        replaceMap(opened);
+        await drafts.show(opened.path);
+      }
+      await drafts.resume();
+    }).catch((cause) => setError(String(cause)));
     const win = getCurrentWindow();
     const listeners = [
       win.listen<EditorRequest>("mcp-editor", ({ payload }) => handleMcp.current?.(payload)),
@@ -221,13 +264,14 @@ export function useEditor(initialMap: MindMap | null = null) {
     return () => window.removeEventListener("focus", updateMenu);
   }, [hasOriginal]);
 
-  function replaceMap(opened: OpenedDocument) {
+  function replaceMap(opened: DraftDocument & { path: string | null }, history?: string | null) {
     const { document, path: filePath } = opened;
     setOpenedFile(opened);
     setOpenGeneration(value => value + 1);
     canvasSnapshot.current = null;
+    versions.open(document, filePath, history);
     setMap(document);
-    setSavedMap(/\.(md|markdown)$/i.test(filePath) ? null : document);
+    setSavedMap(filePath && /\.(md|markdown)$/i.test(filePath) ? null : document);
     setPath(filePath);
     setSelected(null);
     setEditing(null);
@@ -349,8 +393,17 @@ export function useEditor(initialMap: MindMap | null = null) {
         return { ...current, nodes: current.nodes.map(item => item.id === id ? { ...item, status } : item) };
       });
     },
-    changeNote: (id: string, text: string) => { noteDraft.current = { id, text }; },
+    changeNote: (id: string, text: string) => { noteDraft.current = { id, text }; drafts.touch(); },
     commitNote,
+    drafts,
+    versions,
+    /** Puts an earlier version back as the user's own edit. */
+    restoreVersion: (version: MindMap) => {
+      if (busy.current) return;
+      setMap(version);
+      setEditing(null);
+      setSelected(current => version.nodes.some(node => node.id === current) ? current : null);
+    },
     viewportCommand, openGeneration, openedFile, canvasSnapshot, map, layout, selectedId, selected, editing, path, dirty, pending, error,
     select: setSelected,
     edit: (id: string, seed?: string) => { setSelected(id); setEditing({ id, seed }); },

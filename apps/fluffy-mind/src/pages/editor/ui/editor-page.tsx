@@ -1,20 +1,37 @@
 import { Button, DocumentBar, IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
-import { ArrowDownRight, FolderOpen, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDownRight, FolderOpen, History, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { CollapsibleResizablePanels, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import type { NoteMode } from "./note-panel";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
+import { layoutMap, MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
 import { useDocumentAgent } from "../../../features/agent-chat";
+import { DraftDialogs } from "../../../features/drafts";
+import { HistoryDialog } from "../../../features/history";
 import { useEditor } from "../../../features/edit-map";
 import { OutlinePanel, type OutlineHandle } from "./outline-panel";
 import "./editor-page.css";
 
 import { NodeInspector } from "./node-inspector";
 import { SettingsDialog } from "./settings-dialog";
+
+const ignore = () => {};
+
+/** An earlier version, drawn like the editor's canvas but read-only. */
+function VersionView({ version }: { version: MindMap }) {
+  const layout = useMemo(() => layoutMap(version), [version]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [fit, setFit] = useState<{ mode: "fit_view" }>();
+  useEffect(() => setFit({ mode: "fit_view" }), []);
+  const note = chosen && layout.byId.get(chosen)?.note;
+  return <>
+    <MindMapCanvas layout={layout} viewportCommand={fit} selectedId={chosen} readOnly onOpenNote={setChosen} onSelect={setChosen} onDeselect={() => setChosen(null)} onEdit={ignore} onMove={ignore} />
+    {note && <p className="history-detail">{note}</p>}
+  </>;
+}
 
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
@@ -124,6 +141,7 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
         <Toolbar className="editor-node-actions" aria-label="문서 및 토픽 동작">
           <Button type="button" variant="outline" disabled={editor.pending} onClick={editor.open}><FolderOpen size={16} /> 열기</Button>
           <Button type="button" disabled={editor.pending} onClick={editor.save}><Save size={16} /> 저장</Button>
+          {isTauri() && <IconButton disabled={editor.pending} onClick={() => { editor.commitNote(); void editor.versions.show(); }} aria-label="편집 히스토리" title="편집 히스토리"><History size={16} /></IconButton>}
           <span className="editor-action-divider" />
           <Button type="button" variant="outline" disabled={!editor.canAddChild || editor.pending} onClick={() => editor.insert(false)} title="하위 토픽 추가 (Option+Enter)"><Plus size={17} /> 하위 토픽</Button>
           <Button type="button" variant="outline" disabled={!editor.canAddSibling || editor.pending} onClick={() => editor.insert(true)} title="형제 토픽 추가 (Shift+Enter)"><ArrowDownRight size={16} /> 형제 토픽</Button>
@@ -203,6 +221,9 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
         }}
       />
       <StatusBar start={`토픽 ${editor.map.nodes.length}개`} end={<AgentBar agent={agent} openSettings={() => setSettings(true)} />} />
+      <DraftDialogs drafts={editor.drafts} />
+      <HistoryDialog history={editor.versions} locked={editor.pending}
+        render={(version) => <VersionView version={version} />} restore={editor.restoreVersion} />
       <SettingsDialog open={settings} close={() => setSettings(false)} agent={agent} />
     </main>
   );

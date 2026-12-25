@@ -5,7 +5,7 @@ mod domain;
 mod inbound;
 mod infrastructure;
 
-use inbound::mcp;
+use inbound::{drafts, history, mcp};
 use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::{Emitter, EventTarget, Manager, WindowEvent};
 
@@ -13,8 +13,8 @@ fn main() {
     tauri::Builder::default()
         .menu(|app| {
             let menu = Menu::default(app)?;
-            let new =
-                MenuItem::with_id(app, "new-document", "새 창", true, Some("CmdOrCtrl+N"))?;
+            drafts::extend_menu(app, &menu)?;
+            let new = MenuItem::with_id(app, "new-document", "새 창", true, Some("CmdOrCtrl+N"))?;
             let open = MenuItem::with_id(app, "open-document", "열기…", true, Some("CmdOrCtrl+O"))?;
             let save = MenuItem::with_id(app, "save-document", "저장", true, Some("CmdOrCtrl+S"))?;
             let export = MenuItem::with_id(
@@ -53,6 +53,9 @@ fn main() {
             Ok(menu)
         })
         .on_menu_event(|app, event| {
+            if drafts::on_menu(app, event.id().as_ref()) {
+                return;
+            }
             if let Some(label) = event.id().as_ref().strip_prefix("focus-window-") {
                 if let Some(window) = app.get_webview_window(label) {
                     let _ = window.unminimize();
@@ -90,6 +93,8 @@ fn main() {
         .manage(mcp::McpState::default())
         .manage(inbound::LaunchFiles::default())
         .setup(|app| {
+            app.manage(drafts::Drafts::new(app.handle())?);
+            app.manage(history::History::new(app.handle())?);
             app.manage(inbound::agent::Desktop::new(app.handle())?);
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-mind MCP server: {error}");
@@ -103,11 +108,25 @@ fn main() {
                 window
                     .state::<inbound::agent::Desktop>()
                     .retire(window.label());
+                window.state::<drafts::Drafts>().release(window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
             inbound::sync_document_title,
-            inbound::confirm_unsaved_changes,
+            inbound::open_draft_window,
+            drafts::keep_draft,
+            drafts::drop_draft,
+            drafts::release_draft,
+            drafts::list_drafts,
+            drafts::claim_draft,
+            drafts::bound_draft,
+            drafts::discard_draft,
+            history::open_history,
+            history::bind_history,
+            history::record_history,
+            history::list_history,
+            history::read_history,
+            history::forget_history,
             inbound::confirm_delete,
             inbound::open_mind_map,
             inbound::launch_mind_map,
@@ -129,15 +148,7 @@ fn main() {
                     app.state::<inbound::LaunchFiles>().open(app, path);
                 }
             }
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                let windows = app.webview_windows();
-                if !windows.is_empty() {
-                    api.prevent_exit();
-                    for window in windows.into_values() {
-                        let _ = window.close();
-                    }
-                }
-            } else if matches!(event, tauri::RunEvent::Exit) {
+            if matches!(event, tauri::RunEvent::Exit) {
                 tauri::async_runtime::block_on(app.state::<inbound::agent::Desktop>().shutdown());
             }
         });

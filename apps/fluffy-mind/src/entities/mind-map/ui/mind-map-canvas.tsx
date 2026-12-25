@@ -35,6 +35,8 @@ type Props = {
   onRootAction?: (action: "add" | "move" | "detach", id: string, point: Point) => void;
   onDeselect?: () => void;
   disabled?: boolean;
+  /** Topics can be selected and collapsed, never moved. */
+  readOnly?: boolean;
   onOpenNote?: (id: string) => void;
   onSelect: (id: string, view: CanvasView) => void;
   onEdit: (id: string, seed?: string) => void;
@@ -45,8 +47,8 @@ type Props = {
 export function MindMapCanvas({ initialView, ...props }: Props & { initialView?: CanvasView }) {
   const [nodeGraph, setNodeGraph] = useState(initialView === "node_graph");
   const [visitedGraph, setVisitedGraph] = useState(nodeGraph);
-  const [locked, setLocked] = useState(false);
-  const controls = { locked, toggleLock: () => setLocked(value => !value) };
+  const [locked, setLocked] = useState(!!props.readOnly);
+  const controls = { locked, toggleLock: () => { if (!props.readOnly) setLocked(value => !value); } };
   return (
     <section className="mindmap-canvas" aria-label={nodeGraph ? "그래프 캔버스" : "마인드맵 캔버스"}>
       <div className="mindmap-layer" inert={nodeGraph} style={{ visibility: nodeGraph ? "hidden" : "visible" }}>
@@ -69,7 +71,7 @@ export function MindMapCanvas({ initialView, ...props }: Props & { initialView?:
   );
 }
 
-function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, onAttachRoot, onRootAction, disabled, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
+function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph, layout: source, initialLayout, snapshot, selectedId, onDeselect, onAttachRoot, onRootAction, disabled, readOnly, onOpenNote, onSelect, onEdit, onInsert, onMove }: Props & { nodeGraph: boolean; active: boolean; locked: boolean; toggleLock: () => void }) {
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
@@ -510,12 +512,12 @@ function CanvasSurface({ active, locked, toggleLock, viewportCommand, nodeGraph,
           </div>
         )}
       </div>
-      {!nodeGraph && <p className="mindmap-drag-tip">토픽 사이로 끌면 순서나 방향이 바뀌고, 토픽 위에 놓으면 그 아래로 옮겨집니다.</p>}
+      {!nodeGraph && !readOnly && <p className="mindmap-drag-tip">토픽 사이로 끌면 순서나 방향이 바뀌고, 토픽 위에 놓으면 그 아래로 옮겨집니다.</p>}
       <ZoomBar className="mindmap-zoom" aria-label="캔버스 배율" percent={Math.max(1, Math.round(view.scale * 100))}
         onZoomOut={() => zoomAt(0.8, size.width / 2, size.height / 2)} onZoomIn={() => zoomAt(1.25, size.width / 2, size.height / 2)} onFit={fitOnce}>
         <IconButton type="button" aria-label="화면 맞춤 유지" title="화면 맞춤 유지" aria-pressed={fitting} onClick={() => fitting ? setView(view) : fitMap()}><Focus size={16} /></IconButton>
         <IconButton type="button" aria-label="영역 확대" title="영역 확대" aria-pressed={regionTool} onClick={() => setRegionTool(value => !value)}><ScanSearch size={16} /></IconButton>
-        <IconButton type="button" aria-label="조작 잠금" title="조작 잠금 (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</IconButton>
+        {!readOnly && <IconButton type="button" aria-label="조작 잠금" title="조작 잠금 (L)" aria-pressed={locked} onClick={toggleLock}>{locked ? <Lock size={16} /> : <Unlock size={16} />}</IconButton>}
       </ZoomBar>
     </div>
   );

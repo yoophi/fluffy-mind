@@ -1,4 +1,6 @@
 pub mod agent;
+pub mod drafts;
+pub mod history;
 pub mod mcp;
 
 use crate::{
@@ -38,22 +40,46 @@ pub fn sync_document_title(window: WebviewWindow, title: String) -> tauri::Resul
     sync_window_menu(window.app_handle(), window.label(), Some(&title))
 }
 
-/// Opens another document window; `file` is the document it loads instead of a blank map.
-pub async fn new_document_window(app: AppHandle, file: Option<PathBuf>) -> Result<(), String> {
+/// What a new document window loads instead of a blank map.
+pub enum Source {
+    File(PathBuf),
+    /// The id of a kept draft.
+    Draft(String),
+}
+
+pub async fn new_document_window(app: AppHandle, source: Option<Source>) -> Result<(), String> {
     static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
     let mut config = app.config().app.windows[0].clone();
     config.label = format!("document-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
     let launch = app.state::<LaunchFiles>();
-    if let Some(path) = file {
-        launch.0.lock().unwrap().0.insert(config.label.clone(), path);
+    let drafts = app.state::<drafts::Drafts>();
+    match source {
+        Some(Source::File(path)) => {
+            launch
+                .0
+                .lock()
+                .unwrap()
+                .0
+                .insert(config.label.clone(), path);
+        }
+        Some(Source::Draft(id)) => {
+            drafts.claim(&config.label, &id)?;
+        }
+        None => {}
     }
     WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.build())
         .map(|_| ())
         .map_err(|error| {
             launch.0.lock().unwrap().0.remove(&config.label);
+            drafts.release(&config.label);
             error.to_string()
         })
+}
+
+#[tauri::command]
+pub async fn open_draft_window(app: AppHandle, id: String) -> Result<(), String> {
+    new_document_window(app, Some(Source::Draft(id))).await
 }
 
 /// Files Finder or `open -a` handed to the app, keyed by the window that loads them,
@@ -72,7 +98,7 @@ impl LaunchFiles {
         drop(state);
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = new_document_window(app, Some(path)).await {
+            if let Err(error) = new_document_window(app, Some(Source::File(path))).await {
                 eprintln!("Could not open the document: {error}");
             }
         });
@@ -105,35 +131,6 @@ fn opened(path: PathBuf) -> Result<OpenedDocument, String> {
     })
 }
 
-#[tauri::command]
-pub async fn confirm_unsaved_changes(window: WebviewWindow) -> Result<String, String> {
-    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = window
-            .dialog()
-            .message("계속하기 전에 이 문서의 변경 내용을 저장할까요?")
-            .title("저장하지 않은 변경")
-            .parent(&window)
-            .buttons(MessageDialogButtons::YesNoCancelCustom(
-                "저장".into(),
-                "저장 안 함".into(),
-                "취소".into(),
-            ))
-            .blocking_show_with_result();
-        // The frontend compares these identifiers, not the labels shown.
-        match result {
-            MessageDialogResult::Yes => "Save",
-            MessageDialogResult::No => "Discard",
-            MessageDialogResult::Custom(choice) if choice == "저장" => "Save",
-            MessageDialogResult::Custom(choice) if choice == "저장 안 함" => "Discard",
-            _ => "Cancel",
-        }
-        .to_string()
-    })
-    .await
-    .map_err(|error| error.to_string())
-}
-
 /// WKWebView in Tauri has no confirm panel, so `window.confirm()` always returns false there.
 #[tauri::command]
 pub async fn confirm_delete(window: WebviewWindow, descendants: usize) -> Result<bool, String> {
@@ -141,9 +138,7 @@ pub async fn confirm_delete(window: WebviewWindow, descendants: usize) -> Result
     tauri::async_runtime::spawn_blocking(move || {
         window
             .dialog()
-            .message(format!(
-                "이 토픽과 하위 토픽 {descendants}개를 삭제할까요?"
-            ))
+            .message(format!("이 토픽과 하위 토픽 {descendants}개를 삭제할까요?"))
             .title("토픽 삭제")
             .parent(&window)
             .buttons(MessageDialogButtons::OkCancelCustom(
@@ -200,7 +195,9 @@ pub async fn save_mind_map(
         file.layout = layout;
         file.source_markdown = source_markdown;
         let previous = previous_path.as_deref().map(Path::new);
-        if let Some(path) = previous.filter(|p| matches!(extension(p).as_str(), "fluffymind" | "yaml" | "yml")) {
+        if let Some(path) =
+            previous.filter(|p| matches!(extension(p).as_str(), "fluffymind" | "yaml" | "yml"))
+        {
             write_document(path, &file)?;
             return Ok(previous_path);
         }
