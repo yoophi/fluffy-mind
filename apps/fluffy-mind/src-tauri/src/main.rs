@@ -99,7 +99,7 @@ fn main() {
                 serde_json::from_value::<application::DocumentData>(version.clone())
                     .is_ok_and(|data| domain::MindMap::from(data).validate().is_ok())
             })?);
-            app.manage(inbound::agent::Desktop::new(app.handle())?);
+            app.manage(inbound::agent::agent_windows(app.handle())?);
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-mind MCP server: {error}");
             }
@@ -110,7 +110,7 @@ fn main() {
                 let _ = inbound::sync_window_menu(window.app_handle(), window.label(), None);
                 window.state::<mcp::McpState>().take(window.label());
                 window
-                    .state::<inbound::agent::Desktop>()
+                    .state::<workbench_desktop_client::AgentWindows>()
                     .retire(window.label());
                 window.state::<drafts::Drafts>().release(window.label());
                 window
@@ -157,7 +157,10 @@ fn main() {
                 }
             }
             if matches!(event, tauri::RunEvent::Exit) {
-                tauri::async_runtime::block_on(app.state::<inbound::agent::Desktop>().shutdown());
+                tauri::async_runtime::block_on(
+                    app.state::<workbench_desktop_client::AgentWindows>()
+                        .shutdown(),
+                );
             }
         });
 }

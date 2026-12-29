@@ -197,6 +197,7 @@
 .agent-message-user { align-self: flex-end; max-width: 88%; padding: 6px 10px; border-radius: 10px; background: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-message-user[data-pending="true"] { opacity: .6; }
 .agent-thread-note { color: var(--muted-foreground); font-size: 12px; }
+.agent-stop { margin-left: 4px; text-decoration: underline; cursor: pointer; }
 .agent-permission { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
 .agent-permission div { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-permission button { padding: 3px 9px; border: 1px solid var(--input); border-radius: 6px; cursor: pointer; }
@@ -214,10 +215,12 @@
 .agent-bar-usage { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .agent-input-field { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .agent-input-field textarea { flex: none; align-self: stretch; }
+.agent-mentions { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
 .agent-mention { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 4px 1px 6px; border-radius: 6px; background: var(--selection); color: var(--primary); font-size: 12px; font-weight: 650; }
 .agent-mention > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-input .agent-mention button { padding: 2px; border-radius: 4px; color: inherit; }
 .agent-message-user .agent-mention { display: flex; width: fit-content; margin-bottom: 3px; padding-right: 6px; background: var(--card); white-space: normal; overflow-wrap: anywhere; }
+.agent-message-user .agent-mention > span { overflow: visible; white-space: normal; }
 .agent-bar-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .agent-bar-context { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .agent-bar-account { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 650; }
