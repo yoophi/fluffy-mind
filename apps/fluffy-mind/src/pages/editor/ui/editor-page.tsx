@@ -1,14 +1,13 @@
 import { Button, DocumentBar, IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
-import { ArrowDownRight, FolderOpen, History, ListTree, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowDownRight, FolderOpen, History, ListTree, Pencil, Plus, Save, Settings, Trash2, X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { CollapsibleResizablePanels, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import type { NoteMode } from "./note-panel";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { layoutMap, MindMapCanvas, type CanvasView, type MindMap } from "../../../entities/mind-map";
-import { AgentBar } from "./agent-bar";
-import { AgentChat } from "./agent-chat";
-import { useDocumentAgent } from "../../../features/agent-chat";
+import { AgentBar, AgentChat, useMentions } from "@yoophi/workbench-agent-chat/ui";
+import { sessionNotePattern, useDocumentAgent } from "../../../features/agent-chat";
 import { DraftDialogs } from "../../../features/drafts";
 import { HistoryDialog } from "../../../features/history";
 import { useEditor } from "../../../features/edit-map";
@@ -19,6 +18,7 @@ import { NodeInspector } from "./node-inspector";
 import { SettingsDialog } from "./settings-dialog";
 
 const ignore = () => {};
+const NotePreview = lazy(() => import("./note-preview"));
 
 /** An earlier version, drawn like the editor's canvas but read-only. */
 function VersionView({ version }: { version: MindMap }) {
@@ -36,6 +36,8 @@ function VersionView({ version }: { version: MindMap }) {
 export function EditorPage({ initialMap = null, initialView }: { initialMap?: MindMap | null; initialView?: CanvasView }) {
   const editor = useEditor(initialMap);
   const agent = useDocumentAgent(editor.path, editor.openGeneration);
+  // The topic selected in the outline or on the canvas is attached to the next message.
+  const { mentions, detach } = useMentions(editor.selectedId ? [{ id: editor.selected.id, title: editor.selected.title }] : []);
   const [settings, setSettings] = useState(false);
   const [renamingDocument, setRenamingDocument] = useState(false);
   const fileName = editor.path?.split(/[/\\]/).pop();
@@ -207,7 +209,9 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
                     onAttachRoot={editor.attachRoot}
                     onMove={editor.move}
                   />
-                  <AgentChat agent={agent} selected={editor.selectedId ? { id: editor.selected.id, title: editor.selected.title } : null} />
+                  <AgentChat agent={agent} intro={sessionNotePattern} mentions={mentions} detach={detach}
+                    toolsUnavailable="이 에이전트는 맵을 고칠 수 없습니다." placeholder="이 맵에 대해 무엇이든 물어보세요"
+                    answer={text => <Suspense fallback={null}><NotePreview note={text} /></Suspense>} />
                 </div>
               </ResizablePanel>
               {editor.selectedId && <ResizableHandle aria-label="인스펙터 너비" />}
@@ -220,7 +224,11 @@ export function EditorPage({ initialMap = null, initialView }: { initialMap?: Mi
           ),
         }}
       />
-      <StatusBar start={`토픽 ${editor.map.nodes.length}개`} end={<AgentBar agent={agent} openSettings={() => setSettings(true)} />} />
+      <StatusBar start={`토픽 ${editor.map.nodes.length}개`} end={<AgentBar agent={agent} ring menuEnd={close => (
+        <button type="button" className="agent-menu-settings" onClick={() => { close(); setSettings(true); }}>
+          <Settings size={15} aria-hidden="true" /><span>설정…</span><kbd>⌘,</kbd>
+        </button>
+      )} />} />
       <DraftDialogs drafts={editor.drafts} />
       <HistoryDialog history={editor.versions} locked={editor.pending}
         render={(version) => <VersionView version={version} />} restore={editor.restoreVersion} />
