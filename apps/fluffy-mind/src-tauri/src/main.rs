@@ -95,7 +95,10 @@ fn main() {
         .manage(inbound::seen_files::SeenFiles::default())
         .setup(|app| {
             app.manage(drafts::Drafts::new(app.handle())?);
-            app.manage(history::History::new(app.handle())?);
+            app.manage(history::History::new(app.handle(), |version| {
+                serde_json::from_value::<application::DocumentData>(version.clone())
+                    .is_ok_and(|data| domain::MindMap::from(data).validate().is_ok())
+            })?);
             app.manage(inbound::agent::Desktop::new(app.handle())?);
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-mind MCP server: {error}");

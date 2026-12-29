@@ -123,7 +123,8 @@ export function useEditor(initialMap: MindMap | null = null) {
         }));
       });
     }
-    const savedPath = await saveDocument(map, path, canvasSnapshot.current, openedFile?.sourceMarkdown ?? null);
+    await versions.flush();
+    const savedPath = await saveDocument(map, path, canvasSnapshot.current, openedFile?.sourceMarkdown ?? null, versions.id());
     if (savedPath === null) return false;
     setPath(savedPath);
     flushSync(() => setSavedMap(map));

@@ -23,8 +23,8 @@ export function launchDocument() {
   return invoke<OpenedDocument | null>("launch_mind_map");
 }
 
-export function saveDocument(document: MindMap, previousPath: string | null, layout: SavedLayout | null, sourceMarkdown: MarkdownSource | null) {
-  return invoke<string | null>("save_mind_map", { document, previousPath, layout, sourceMarkdown });
+export function saveDocument(document: MindMap, previousPath: string | null, layout: SavedLayout | null, sourceMarkdown: MarkdownSource | null, historyId: string) {
+  return invoke<string | null>("save_mind_map", { document, previousPath, layout, sourceMarkdown, historyId });
 }
 
 /** Asks the user where to save a base64 PNG. Resolves to false when they cancel. */

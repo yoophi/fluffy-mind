@@ -6,7 +6,9 @@ pub mod seen_files;
 
 use crate::{
     application::{CanvasLayout, Document, DocumentData, MarkdownSource},
-    infrastructure::{extension, read_document, write_bytes, write_document, write_text},
+    infrastructure::{
+        extension, file_history, read_document, write_bytes, write_text, write_with_history,
+    },
 };
 use seen_files::SeenFiles;
 use serde::Serialize;
@@ -212,11 +214,16 @@ pub async fn save_mind_map(
     previous_path: Option<String>,
     layout: Option<CanvasLayout>,
     source_markdown: Option<MarkdownSource>,
+    history_id: String,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut file = Document::new(document.into());
         file.layout = layout;
         file.source_markdown = source_markdown;
+        let write = |path: &Path| {
+            let history = window.state::<history::History>().packed(&history_id, path);
+            write_with_history(path, &file, history)
+        };
         let previous = previous_path.as_deref().map(Path::new);
         if let Some(path) =
             previous.filter(|p| matches!(extension(p).as_str(), "fluffymind" | "yaml" | "yml"))
@@ -229,7 +236,7 @@ pub async fn save_mind_map(
                     _ => return Ok(None),
                 };
             if overwrite {
-                write_document(path, &file)?;
+                write(path)?;
                 seen.remember(window.label(), path);
                 return Ok(previous_path);
             }
@@ -253,7 +260,7 @@ pub async fn save_mind_map(
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
-        write_document(&path, &file)?;
+        write(&path)?;
         let path = path.canonicalize().unwrap_or(path);
         window.state::<SeenFiles>().remember(window.label(), &path);
         Ok(Some(path.to_string_lossy().into_owned()))

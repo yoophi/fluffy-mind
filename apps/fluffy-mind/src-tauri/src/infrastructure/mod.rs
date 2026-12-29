@@ -1,3 +1,4 @@
+pub mod file_history;
 mod markdown;
 
 use crate::application::{Document, DocumentData};
@@ -18,12 +19,14 @@ pub fn extension(path: &Path) -> String {
 
 pub fn read_document(path: &Path) -> Result<Document, String> {
     let mut text = String::new();
+    let carries = file_history::carries(path);
+    let limit = MAX_DOCUMENT_BYTES as u64 + if carries { file_history::MAX_ENTRY } else { 0 };
     File::open(path)
-        .and_then(|f| {
-            f.take(MAX_DOCUMENT_BYTES as u64 + 1)
-                .read_to_string(&mut text)
-        })
+        .and_then(|f| f.take(limit + 1).read_to_string(&mut text))
         .map_err(|e| e.to_string())?;
+    if carries {
+        text = file_history::split(text).0;
+    }
     if text.len() > MAX_DOCUMENT_BYTES {
         return Err("Document exceeds 4 MiB.".into());
     }
@@ -50,13 +53,23 @@ pub fn read_document(path: &Path) -> Result<Document, String> {
     Ok(document)
 }
 
-pub fn write_document(path: &Path, document: &Document) -> Result<(), String> {
+/// `history` is what `file_history::pack` made of the earlier versions.
+pub fn write_with_history(
+    path: &Path,
+    document: &Document,
+    history: Option<String>,
+) -> Result<(), String> {
     document.validate()?;
     if !matches!(extension(path).as_str(), "fluffymind" | "yaml" | "yml") {
         return Err("Choose a .fluffymind, .yaml or .yml filename.".into());
     }
     let text = serde_saphyr::to_string(document).map_err(|e| e.to_string())?;
-    write_text(path, &text)
+    match history {
+        Some(history) if text.len() <= MAX_DOCUMENT_BYTES => {
+            write_bytes(path, file_history::attach(&text, &history).as_bytes())
+        }
+        _ => write_text(path, &text),
+    }
 }
 
 pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
@@ -82,6 +95,24 @@ mod tests {
     use std::fs;
     const JSON: &str =
         r#"{"version":1,"rootId":"a","nodes":[{"id":"a","title":"안녕\nhello","parentId":null}]}"#;
+
+    fn write_document(path: &Path, document: &Document) -> Result<(), String> {
+        write_with_history(path, document, None)
+    }
+
+    #[test]
+    fn a_saved_history_is_not_part_of_the_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.fluffymind");
+        std::fs::write(&path, "format: fluffy-mind\nschemaVersion: 2\nmap:\n  rootId: a\n  nodes: [{ id: a, parentId: null, title: hello }]\n").unwrap();
+        let document = read_document(&path).unwrap();
+        // more history than the document itself may have
+        let history = "A".repeat(MAX_DOCUMENT_BYTES + 4);
+        write_with_history(&path, &document, Some(history.clone())).unwrap();
+        assert_eq!(read_document(&path).unwrap(), document);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(file_history::split(text).1, Some(history));
+    }
 
     #[test]
     fn document_title_round_trips_through_editor_and_yaml_independently_of_topics() {
@@ -276,7 +307,7 @@ mod layout_file_tests {
         let path = dir.path().join("layout.mindmap.yaml");
         std::fs::write(&path, "format: fluffy-mind\nschemaVersion: 2\nmap:\n  rootId: r\n  nodes: [{id: r, title: root, parentId: null}]\nlayout:\n  engine: branch-underline-v1\n  boxes: {r: {x: 0, y: 0, width: 121, height: 49}}\n  viewport: {centerX: -10.5, centerY: 42, zoom: 0.8}\n").unwrap();
         let original = read_document(&path).unwrap();
-        write_document(&path, &original).unwrap();
+        write_with_history(&path, &original, None).unwrap();
         assert_eq!(read_document(&path).unwrap(), original);
         assert!(!std::fs::read_to_string(path)
             .unwrap()
