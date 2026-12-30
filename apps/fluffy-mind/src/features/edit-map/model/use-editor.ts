@@ -8,7 +8,7 @@ import { useHistory } from "../../history";
 import {
   documentTitle, withDocumentTitle,
   addRoot, attachRoot, detachNode, placeRoot, type CanvasPoint, demoMap, insertNode, layoutMap, maxDepth, maxNodes, maxTitleLength, moveNode,
-  newMap, openDocument, launchDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
+  newMap, openDocument, launchDocument, removeNodes, subtreeIds, toMarkdownOutline, saveDocument, saveShareCopy, exportMarkdown, savePng, canvasPng, type OpenedDocument, type SavedLayout, type MoveTarget, type TaskStatus, type MindMap,
 } from "../../../entities/mind-map";
 
 type EditorSnapshot = { revision: string; document: MindMap };
@@ -423,5 +423,6 @@ export function useEditor(initialMap: MindMap | null = null) {
     },
     open,
     save,
+    saveShareCopy: () => void runFileAction(async () => { await saveShareCopy(snapshot.current.map, snapshot.current.path, canvasSnapshot.current); }),
   };
 }

@@ -27,6 +27,11 @@ export function saveDocument(document: MindMap, previousPath: string | null, lay
   return invoke<string | null>("save_mind_map", { document, previousPath, layout, sourceMarkdown, historyId });
 }
 
+/** Saves another file without the history and the imported Markdown. Resolves to false when the user cancels. */
+export function saveShareCopy(document: MindMap, currentPath: string | null, layout: SavedLayout | null) {
+  return invoke<boolean>("save_share_copy", { document, currentPath, layout });
+}
+
 /** Asks the user where to save a base64 PNG. Resolves to false when they cancel. */
 export function savePng(data: string, name: string) {
   return invoke<boolean>("save_png", { data, name });

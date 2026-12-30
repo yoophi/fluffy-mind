@@ -138,6 +138,7 @@ fn main() {
             inbound::open_mind_map,
             inbound::launch_mind_map,
             inbound::save_mind_map,
+            inbound::save_share_copy,
             inbound::seen_files::remember_file,
             inbound::export_markdown,
             inbound::save_png,

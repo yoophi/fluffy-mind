@@ -269,6 +269,56 @@ pub async fn save_mind_map(
     .map_err(|error| error.to_string())?
 }
 
+/// Writes a copy to give away: no history and no imported Markdown, which both hold what was deleted from the map.
+fn write_share_copy(
+    path: &Path,
+    current: Option<&Path>,
+    document: DocumentData,
+    layout: Option<CanvasLayout>,
+) -> Result<(), String> {
+    let same = |current: &Path| path.canonicalize().ok() == current.canonicalize().ok();
+    if path.exists() && current.is_some_and(same) {
+        return Err("지금 편집 중인 파일입니다. 다른 이름을 고르세요.".into());
+    }
+    let mut file = Document::new(document.into());
+    file.layout = layout;
+    write_with_history(path, &file, None)
+}
+
+/// False when the user cancels. The window stays with the file it has open.
+#[tauri::command]
+pub async fn save_share_copy(
+    window: WebviewWindow,
+    document: DocumentData,
+    current_path: Option<String>,
+    layout: Option<CanvasLayout>,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = current_path.as_deref().map(Path::new);
+        let stem = current
+            .and_then(Path::file_stem)
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("제목 없음");
+        let mut dialog = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("공유용 사본 저장")
+            .add_filter("fluffy-mind 문서", &["fluffymind", "yaml", "yml"])
+            .set_file_name(format!("{stem} 사본.fluffymind"));
+        if let Some(directory) = current.and_then(Path::parent) {
+            dialog = dialog.set_directory(directory);
+        }
+        let Some(selected) = dialog.blocking_save_file() else {
+            return Ok(false);
+        };
+        let path = selected.into_path().map_err(|error| error.to_string())?;
+        write_share_copy(&path, current, document, layout).map(|()| true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn export_markdown(
     window: WebviewWindow,
@@ -338,4 +388,29 @@ pub fn set_original_export_available(
         item.set_enabled(available).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_share_copy_holds_only_the_map_and_never_replaces_the_open_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let (source, copy) = (
+            folder.path().join("notes.md"),
+            folder.path().join("a.fluffymind"),
+        );
+        std::fs::write(&source, "# Plan\n\nA secret paragraph\n").unwrap();
+        let open = || read_document(&source).unwrap();
+        assert!(open().source_markdown.is_some());
+        let data = || DocumentData::from(&open().map);
+
+        write_share_copy(&copy, Some(&source), data(), None).unwrap();
+        let text = std::fs::read_to_string(&copy).unwrap();
+        assert!(text.contains("Plan"));
+        assert!(!text.contains("secret") && !text.contains("fluffy-history"));
+        assert!(write_share_copy(&copy, Some(&copy), data(), None).is_err());
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), text);
+    }
 }
